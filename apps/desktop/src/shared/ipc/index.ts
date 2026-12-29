@@ -1,6 +1,7 @@
 import {
   commands,
   type AppInfo,
+  type EngineAction,
   type Source,
   type SearchInput,
   type WorkspaceAction,
@@ -9,6 +10,7 @@ import {
 
 export type { AppInfo, Source, LibraryAction };
 export type {
+  EngineResult,
   InputKind,
   LibraryReply,
   SearchInput,
@@ -19,6 +21,25 @@ export type {
 export const getAppInfo = commands.get_app_info;
 
 const session = crypto.randomUUID();
+export async function stockfish(
+  revision: string,
+  request: string,
+  action: EngineAction,
+) {
+  const reply = await commands.stockfish({
+    session,
+    request,
+    revision,
+    action,
+  });
+  if (
+    reply.request !== request ||
+    reply.session !== session ||
+    reply.revision !== revision
+  )
+    throw new Error("Unmatched engine reply");
+  return reply.result;
+}
 export async function localLibrary(
   revision: string,
   source: Source | null,

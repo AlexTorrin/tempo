@@ -104,12 +104,33 @@ pub struct Queue {
 }
 
 impl Queue {
+    /// Pin the trusted selection until the user explicitly replaces it.
+    pub async fn pinned(
+        installation: Installation,
+        cache: impl Cache,
+        threads: u32,
+        hash_mib: u32,
+    ) -> Result<Self, Error> {
+        let identity = installation.identity().await?;
+        Self::create(installation, cache, threads, hash_mib, Some(identity))
+    }
+
     /// Share clones of one queue across all callers in the desktop process.
     pub fn start(
         installation: Installation,
         cache: impl Cache,
         threads: u32,
         hash_mib: u32,
+    ) -> Result<Self, Error> {
+        Self::create(installation, cache, threads, hash_mib, None)
+    }
+
+    fn create(
+        installation: Installation,
+        cache: impl Cache,
+        threads: u32,
+        hash_mib: u32,
+        pin: Option<Vec<[u8; 32]>>,
     ) -> Result<Self, Error> {
         Settings {
             threads,
@@ -122,7 +143,7 @@ impl Queue {
         }
         let (interactive, foreground) = mpsc::channel(16);
         let (background, backlog) = mpsc::channel(16);
-        tokio::spawn(dispatch(installation, cache, foreground, backlog));
+        tokio::spawn(dispatch((installation, pin), cache, foreground, backlog));
         Ok(Self {
             interactive,
             background,
@@ -185,8 +206,10 @@ async fn next_interactive(queue: &mut mpsc::Receiver<Ticket>) -> Option<Ticket> 
     None
 }
 
+type Selected = (Installation, Option<Vec<[u8; 32]>>);
+
 async fn dispatch(
-    installation: Installation,
+    installation: Selected,
     cache: impl Cache,
     mut foreground: mpsc::Receiver<Ticket>,
     mut backlog: mpsc::Receiver<Ticket>,
@@ -219,11 +242,7 @@ async fn dispatch(
     }
 }
 
-async fn execute(
-    installation: &Installation,
-    cache: &impl Cache,
-    ticket: Ticket,
-) -> Result<(), ()> {
+async fn execute(installation: &Selected, cache: &impl Cache, ticket: Ticket) -> Result<(), ()> {
     let result = analyze(installation, cache, &ticket.request, &ticket.cancel).await;
     let failed_cleanup = matches!(result, Err(Error::Cleanup));
     let _ = ticket.reply.send(result);
@@ -239,13 +258,16 @@ fn check(cancel: &CancellationToken) -> Result<(), Error> {
 }
 
 async fn analyze(
-    installation: &Installation,
+    (installation, pin): &Selected,
     cache: &impl Cache,
     request: &Request,
     cancel: &CancellationToken,
 ) -> Result<Run, Error> {
     check(cancel)?;
     let files = installation.identity().await?;
+    if pin.as_ref().is_some_and(|expected| *expected != files) {
+        return Err(Error::Executable);
+    }
     let candidates: Vec<_> = request.candidates.iter().map(String::as_str).collect();
     let settings = request.settings;
     let job = Job::new(&request.line, request.nodes, &candidates, settings.multipv)?;

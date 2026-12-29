@@ -106,6 +106,7 @@ pub struct BoardStep {
 
 #[derive(Debug)]
 pub struct BoardView {
+    pub root_fen: String,
     pub revision: i64,
     pub game: i64,
     pub record: i64,
@@ -119,6 +120,16 @@ pub struct BoardView {
     pub path: Vec<BoardStep>,
     pub children: Vec<BoardStep>,
     pub comments: String,
+}
+
+impl BoardView {
+    pub fn replay(&self) -> Option<chess_core::GameLine> {
+        let mut line = chess_core::GameLine::new(PositionSnapshot::from_fen(&self.root_fen).ok()?);
+        for step in self.path.iter().skip(1) {
+            line.play_san(step.san.as_deref()?).ok()?;
+        }
+        (line.current().fen() == self.position.fen).then_some(line)
+    }
 }
 
 #[derive(Debug)]

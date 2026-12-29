@@ -36,6 +36,92 @@ function reply(
   };
 }
 
+function engineReply(args: unknown, result: unknown) {
+  const { input } = args as { input: object };
+  return Promise.resolve({ ...input, result });
+}
+
+test("board navigation cancels the exact search and ignores late replies", async () => {
+  const user = userEvent.setup();
+  let finish: () => void = () => {
+    throw new Error("Missing search");
+  };
+  let target = "";
+  vi.mocked(invoke)
+    .mockImplementationOnce((_command, args) => Promise.resolve(reply(args)))
+    .mockImplementationOnce((_command, args) => engineReply(args, "Selected"))
+    .mockImplementationOnce((_command, args) => {
+      target = (args as { input: { request: string } }).input.request;
+      return new Promise((resolve) => {
+        finish = () => {
+          resolve(engineReply(args, "Terminal"));
+        };
+      });
+    })
+    .mockImplementationOnce((_command, args) =>
+      Promise.resolve(reply(args, { ...rootView, revision: "2", black: true })),
+    )
+    .mockImplementationOnce((_command, args) => engineReply(args, "Cancelled"));
+  render(<App />);
+  await user.click(await screen.findByText("Выбрать Stockfish"));
+  await user.click(screen.getByText("Анализировать позицию"));
+  screen.getByText("Остановить анализ");
+  await user.click(screen.getByText("Перевернуть доску"));
+  await screen.findByText(/Чёрные снизу/);
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: { revision: "1", action: { Cancel: { target } } },
+  });
+  await act(async () => {
+    finish();
+    await Promise.resolve();
+  });
+  expect(screen.queryByText(/Партия завершена/)).toBeNull();
+});
+
+test("engine retry keeps the budget and board, shows mate separately and clears on navigation", async () => {
+  const user = userEvent.setup();
+  vi.mocked(invoke)
+    .mockImplementationOnce((_command, args) => Promise.resolve(reply(args)))
+    .mockImplementationOnce((_command, args) => engineReply(args, "Selected"))
+    .mockImplementationOnce((_command, args) => engineReply(args, "Failed"))
+    .mockImplementationOnce((_command, args) =>
+      engineReply(args, {
+        Complete: {
+          name: "Stockfish test",
+          white: true,
+          depth: 5,
+          nodes: "111",
+          id: "42",
+          cached: true,
+          lines: [
+            { score: { Mate: -3 }, moves: ["e2e4"] },
+            { score: { Cp: 15 }, moves: ["c2c4"] },
+          ],
+        },
+      }),
+    )
+    .mockImplementationOnce((_command, args) =>
+      Promise.resolve(reply(args, { ...rootView, revision: "2", black: true })),
+    );
+  render(<App />);
+  await user.click(await screen.findByText("Выбрать Stockfish"));
+  const field = screen.getByLabelText("Варианты");
+  await user.clear(field);
+  await user.type(field, "2{Enter}");
+  await screen.findByText(/Анализ не удался/);
+  expect(screen.getByLabelText("Текущая FEN").textContent).toBe(rootView.fen);
+  await user.click(screen.getByText("Повторить анализ"));
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: { revision: "1", action: { Analyze: { nodes: 20000, multipv: 2 } } },
+  });
+  await screen.findByText("Мат -3");
+  screen.getByText("15 сП");
+  screen.getByText(/Из кэша/);
+  await user.click(screen.getByText("Перевернуть доску"));
+  await screen.findByText(/Чёрные снизу/);
+  expect(screen.queryByText("Мат -3")).toBeNull();
+});
+
 test("keyboard collection and export actions use the acknowledged source and retain drafts on failure", async () => {
   const user = userEvent.setup();
   vi.mocked(invoke)

@@ -259,6 +259,17 @@ p {
   border: 1px solid var(--border);
   border-radius: 8px;
 }
+.engine {
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(124px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
 .position-fen,
 .source-comments {
   overflow-wrap: anywhere;

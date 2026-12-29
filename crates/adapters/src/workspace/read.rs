@@ -150,12 +150,16 @@ pub(super) async fn view(db: &mut Db, cursor: &Cursor) -> Result<Option<BoardVie
     let position = BoardPosition::read(&current.fen).ok_or_else(corrupt)?;
     let mut path = vec![];
     let mut ancestor = Some(key);
+    let mut root_fen = String::new();
     while let Some(key) = ancestor {
         if path.len() > 10_000 {
             return Err(corrupt());
         }
         let next = node(db, record, key).await?.ok_or_else(corrupt)?;
         ancestor = next.parent;
+        if ancestor.is_none() {
+            root_fen = next.fen;
+        }
         path.push(next.step);
     }
     path.reverse();
@@ -176,6 +180,7 @@ pub(super) async fn view(db: &mut Db, cursor: &Cursor) -> Result<Option<BoardVie
     .fetch_one(&mut *db)
     .await?;
     Ok(Some(BoardView {
+        root_fen,
         revision: cursor.revision,
         game,
         record,

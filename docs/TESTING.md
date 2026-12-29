@@ -153,6 +153,21 @@ handoff (`stop`, `quit`, then next launch), resource rejection, crash and
 illegal PV handling, version and history isolation, corrupt rows, refresh,
 restart and full backup recovery.
 
+### 02A.4 desktop Stockfish
+
+On Linux run `just dev`, open a game, play `c2c4` at the root and select
+Stockfish below the board. Cancel the native prompt once. Reopen it and
+enter the absolute path of a trusted embedded-weight build, for example
+`/usr/games/stockfish`. Confirm trust. Analyze with 20,000 nodes, one
+thread, 16 MiB and one line. Expect a Black score and legal UCI continuation.
+Repeat for the same cached run ID. Change the node target to 30,000 and
+expect a different ID. Navigate back: no stale score should remain.
+
+`just test` uses a temporary executable via the real GTK prompt and Tauri
+bridge. It checks the c4 history, two failed child attempts, unchanged FEN,
+explicit retry, Black PV, cache reuse and rejection after file replacement.
+Vitest checks separate mate and centipawn output and revision invalidation.
+
 ### Suite coverage
 - Replay PGN including branches, underpromotion, en passant, both castlings, repetition and illegal tokens. Property-test replay/undo and SAN round trips.
 - Fake UCI transcript handles black-to-move scores, mate, missing MultiPV, stale bestmove and timeout. Real local engine smoke checks legality, no brittle exact score.

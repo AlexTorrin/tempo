@@ -37,7 +37,7 @@ pub struct LibraryRequest {
     source: Option<Source>,
     query: Option<SearchInput>,
     board: Option<WorkspaceInput>,
-    action: Option<LibraryAction>,
+    pub action: Option<LibraryAction>,
 }
 
 #[derive(Deserialize, TS)]

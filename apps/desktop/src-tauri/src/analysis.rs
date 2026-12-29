@@ -1,0 +1,348 @@
+use adapters::Library;
+use engine::{CancellationToken, Error, Installation, Priority, Queue, Request, Score, Settings};
+use game_library::{BoardView, WorkspaceStore};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use tokio::sync::Mutex;
+use ts_rs::TS;
+
+#[derive(Default)]
+pub struct Service {
+    pub selected: Mutex<Option<Selection>>,
+    active: Mutex<Option<(String, String, CancellationToken)>>,
+}
+
+pub struct Selection {
+    session: String,
+    id: String,
+    queue: Queue,
+}
+
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct EngineInput {
+    session: String,
+    request: String,
+    revision: String,
+    action: EngineAction,
+}
+
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub enum EngineAction {
+    Select {
+        english: bool,
+    },
+    Cancel {
+        target: String,
+    },
+    Analyze {
+        selection: String,
+        nodes: u32,
+        threads: u32,
+        hash: u32,
+        multipv: u32,
+    },
+}
+
+#[derive(Serialize, TS)]
+pub struct EngineReply {
+    session: String,
+    request: String,
+    revision: String,
+    result: EngineResult,
+}
+
+#[derive(Serialize, TS)]
+pub enum EngineResult {
+    Selected,
+    Cancelled,
+    Busy,
+    Stale,
+    Reselect,
+    Terminal,
+    Failed,
+    Complete {
+        id: String,
+        cached: bool,
+        name: String,
+        white: bool,
+        depth: u16,
+        nodes: String,
+        lines: Vec<EngineLine>,
+    },
+}
+
+#[derive(Serialize, TS)]
+pub struct EngineLine {
+    score: EngineScore,
+    moves: Vec<String>,
+}
+
+#[derive(Serialize, TS)]
+pub enum EngineScore {
+    Cp(i32),
+    Mate(i32),
+}
+
+impl From<Error> for EngineResult {
+    fn from(error: Error) -> Self {
+        match error {
+            Error::Terminal => Self::Terminal,
+            Error::Cancelled => Self::Cancelled,
+            Error::Executable | Error::Cleanup => Self::Reselect,
+            _ => Self::Failed,
+        }
+    }
+}
+
+impl From<engine::Run> for EngineResult {
+    fn from(run: engine::Run) -> Self {
+        let iteration = run.evidence.iteration;
+        Self::Complete {
+            id: run.id.to_string(),
+            cached: run.cached,
+            name: run.evidence.engine.name,
+            white: run.evidence.white_to_move,
+            depth: iteration.depth,
+            nodes: iteration.nodes.to_string(),
+            lines: iteration
+                .lines
+                .into_iter()
+                .map(|line| EngineLine {
+                    moves: line.moves,
+                    score: match line.score {
+                        Score::Centipawns(cp) => EngineScore::Cp(cp),
+                        Score::Mate(moves) => EngineScore::Mate(moves),
+                    },
+                })
+                .collect(),
+        }
+    }
+}
+
+async fn snapshot(db: &Library, revision: &str) -> Result<BoardView, EngineResult> {
+    db.workspace(None)
+        .await
+        .map_err(|_| EngineResult::Failed)?
+        .view
+        .filter(|view| view.revision.to_string() == revision)
+        .ok_or(EngineResult::Stale)
+}
+
+impl Service {
+    async fn execute(
+        &self,
+        db: &Library,
+        input: &EngineInput,
+        choose: impl Future<Output = Result<PathBuf, EngineResult>>,
+    ) -> Result<EngineResult, EngineResult> {
+        if let EngineAction::Cancel { target } = &input.action {
+            if let Some((session, request, token)) = self.active.lock().await.as_ref()
+                && session == &input.session
+                && request == target
+            {
+                token.cancel();
+            }
+            return Ok(EngineResult::Cancelled);
+        }
+        let mut selected = self.selected.try_lock().map_err(|_| EngineResult::Busy)?;
+        let EngineAction::Analyze {
+            selection,
+            nodes,
+            threads,
+            hash,
+            multipv,
+        } = &input.action
+        else {
+            snapshot(db, &input.revision).await?;
+            let path = choose.await?;
+            if !path.is_absolute() {
+                return Err(EngineResult::Reselect);
+            }
+            let executable = path.canonicalize().map_err(|_| EngineResult::Reselect)?;
+            let installation = Installation {
+                executable,
+                networks: vec![],
+            };
+            let queue = Queue::pinned(installation, db.engine_cache(), 16, 512).await?;
+            *selected = Some(Selection {
+                session: input.session.clone(),
+                id: input.request.clone(),
+                queue,
+            });
+            return Ok(EngineResult::Selected);
+        };
+        let installed = selected
+            .as_ref()
+            .filter(|s| s.session == input.session && s.id == *selection)
+            .ok_or(EngineResult::Reselect)?;
+        let job = Request {
+            settings: Settings {
+                threads: *threads,
+                hash_mib: *hash,
+                multipv: *multipv,
+            },
+            nodes: u64::from(*nodes),
+            ..Request::default()
+        };
+        let token = CancellationToken::new();
+        *self.active.lock().await =
+            Some((input.session.clone(), input.request.clone(), token.clone()));
+        let result = analyze(db, &input.revision, &installed.queue, job, &token).await;
+        *self.active.lock().await = None;
+        result
+    }
+
+    pub async fn handle(
+        &self,
+        db: &Library,
+        input: EngineInput,
+        window: tauri::WebviewWindow,
+    ) -> Result<EngineReply, ()> {
+        if [&input.request, &input.session]
+            .iter()
+            .any(|id| id.is_empty() || id.len() > 64)
+        {
+            return Err(());
+        }
+        let english = matches!(input.action, EngineAction::Select { english: true });
+        let result = self
+            .execute(db, &input, choose(window, english))
+            .await
+            .unwrap_or_else(|e| e);
+        Ok(EngineReply {
+            session: input.session,
+            request: input.request,
+            revision: input.revision,
+            result,
+        })
+    }
+}
+
+async fn analyze(
+    db: &Library,
+    revision: &str,
+    queue: &Queue,
+    mut job: Request,
+    token: &CancellationToken,
+) -> Result<EngineResult, EngineResult> {
+    let view = snapshot(db, revision).await?;
+    job.line = view.replay().ok_or(EngineResult::Failed)?;
+    let result = queue.submit(Priority::Interactive, job, token).await;
+    snapshot(db, revision).await?;
+    Ok(result?.into())
+}
+
+#[cfg(target_os = "linux")]
+async fn choose(window: tauri::WebviewWindow, english: bool) -> Result<PathBuf, EngineResult> {
+    use gtk::{Dialog, DialogFlags, Entry, Label, ResponseType, prelude::*};
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let parent = window.clone();
+    window.run_on_main_thread(move || {
+        let Ok(parent) = parent.gtk_window() else { return };
+        let (prompt, cancel, trust) = if english {
+            ("Absolute path to a trusted Stockfish executable with embedded weights only.\nAnalysis will run this program with your permissions.", "Cancel", "Trust this program")
+        } else {
+            ("Полный путь к доверенному Stockfish со встроенными весами.\nПри анализе программа запустится с вашими правами.", "Отмена", "Доверять программе")
+        };
+        let dialog = Dialog::with_buttons(Some("Stockfish"), Some(&parent), DialogFlags::MODAL, &[(cancel, ResponseType::Cancel), (trust, ResponseType::Accept)]);
+        let entry = Entry::new();
+        entry.set_placeholder_text(Some("/usr/games/stockfish"));
+        let label = Label::new(Some(prompt));
+        label.set_mnemonic_widget(Some(&entry));
+        dialog.content_area().add(&label);
+        dialog.content_area().add(&entry);
+        dialog.show_all();
+        entry.grab_focus();
+        let send = std::cell::RefCell::new(Some(send));
+        dialog.connect_response(move |dialog, response| {
+            if let Some(send) = send.take() {
+                let path = (response == ResponseType::Accept).then(|| PathBuf::from(entry.text().as_str()));
+                let _ = send.send(path);
+            }
+            if response != ResponseType::DeleteEvent {
+                dialog.close();
+            }
+        });
+    }).map_err(|_| EngineResult::Failed)?;
+    receive
+        .await
+        .map_err(|_| EngineResult::Failed)?
+        .ok_or(EngineResult::Cancelled)
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn choose(_: tauri::WebviewWindow, _: bool) -> Result<PathBuf, EngineResult> {
+    Err(EngineResult::Failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::library::handle;
+    use game_library::BoardAction;
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn only_native_selection_and_current_verified_history_are_accepted() {
+        assert!(
+            serde_json::from_value::<EngineAction>(json!({
+                "Select":{"english":false,"path":"/untrusted"}
+            }))
+            .is_err()
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let db = Library::open(dir.path()).await.unwrap();
+        handle(
+            &db,
+            serde_json::from_value(json!({
+                "request":"import", "session":"local", "revision":"0",
+                "source":{"kind":"Manual","label":"test","raw":"e4 e5"}
+            }))
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+        db.workspace(Some((
+            0,
+            BoardAction::Open {
+                game: 1,
+                record: None,
+            },
+        )))
+        .await
+        .unwrap();
+        db.workspace(Some((1, BoardAction::Forward))).await.unwrap();
+        db.workspace(Some((2, BoardAction::Play("c7c5".into()))))
+            .await
+            .unwrap();
+        assert!(matches!(snapshot(&db, "2").await, Err(EngineResult::Stale)));
+        let mut view = snapshot(&db, "3").await.ok().unwrap();
+        let line = view.replay().unwrap();
+        assert_eq!(line.moves()[0].uci, "e2e4");
+        assert_eq!(line.moves()[1].uci, "c7c5");
+        view.path[2].san = Some("e5".into());
+        assert!(view.replay().is_none());
+        let service = Service::default();
+        let input = EngineInput {
+            session: "local".into(),
+            request: "choose".into(),
+            revision: "3".into(),
+            action: EngineAction::Select { english: false },
+        };
+        assert!(matches!(
+            service
+                .execute(&db, &input, async { Ok("stockfish".into()) })
+                .await,
+            Err(EngineResult::Reselect)
+        ));
+        assert!(matches!(
+            service
+                .execute(&db, &input, async { Err(EngineResult::Cancelled) })
+                .await,
+            Err(EngineResult::Cancelled)
+        ));
+        assert!(service.selected.lock().await.is_none());
+    }
+}

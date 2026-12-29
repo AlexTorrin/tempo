@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Chessboard } from "../../features/board";
+import { Analysis } from "./Analysis";
 import type {
   WorkspaceAction,
   WorkspaceReply,
@@ -250,6 +251,7 @@ export function Board({ state, pending, unavailable, act, refresh }: Model) {
         <Source view={view} act={act} />
       </fieldset>
       {view.comments && <p className="source-comments">{view.comments}</p>}
+      <Analysis revision={view.revision} disabled={disabled} />
     </section>
   );
 }

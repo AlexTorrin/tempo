@@ -10,7 +10,7 @@ import time
 import gi
 
 gi.require_version("Atspi", "2.0")
-from gi.repository import Atspi
+from gi.repository import Atspi, GLib
 
 
 def descendants(node):
@@ -27,9 +27,15 @@ def wait_for(app, predicate):
     while time.monotonic() < deadline:
         if app.poll() is not None:
             raise RuntimeError(f"Desktop exited: {app.returncode}")
-        for node in descendants(Atspi.get_desktop(0)):
-            if predicate(node):
-                return node
+        try:
+            for node in descendants(Atspi.get_desktop(0)):
+                if predicate(node):
+                    return node
+        except GLib.Error as error:
+            # WebKit can retire an accessible between enumeration and lookup.
+            if error.domain != "atspi_error" or error.code not in (0, 1):
+                raise
+            print("Retrying detached AT-SPI lookup:", error)
         time.sleep(0.1)
     raise TimeoutError(f"Missing desktop element: {predicate.__name__}")
 
@@ -101,6 +107,56 @@ def submit(app, text, expected, label=None, action="Импортировать")
     print("Native library:", expected)
 
 
+def engine_retry(app, directory):
+    executable = directory / "stockfish"
+    executable.write_text("""#!/bin/sh
+cd "$(dirname "$0")" || exit 1
+echo start >> starts
+read -r line
+echo 'id name Stockfish smoke'
+echo 'option name Hash type spin default 16 min 1 max 64'
+echo 'option name Threads type spin default 1 min 1 max 4'
+echo 'option name MultiPV type spin default 1 min 1 max 3'
+echo uciok
+while read -r line; do
+ case "$line" in
+    isready) echo readyok ;;
+    position*) echo "$line" > position ;;
+    'go nodes 20000')
+        test -f retry || exit 1
+        echo 'info depth 3 multipv 1 score cp -10 nodes 99 pv e7e5'
+        echo 'bestmove e7e5' ;;
+    quit) exit 0 ;;
+ esac
+done
+""")
+    executable.chmod(0o700)
+    click(app, "Выбрать Stockfish")
+    dialog = wait_for(app, lambda node: node.get_role() == Atspi.Role.DIALOG
+                      and node.get_name() == "Stockfish")
+    field = next(node for node in descendants(dialog) if editable(node)
+                 and "EditableText" in node.get_interfaces())
+    if not Atspi.EditableText.set_text_contents(field, str(executable)):
+        raise RuntimeError("Cannot enter native engine selection")
+    click(app, "Доверять программе")
+    click(app, "Анализировать позицию")
+    wait_for(app, named("Анализ не удался"))
+    wait_for(app, named("2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1"))
+    assert (directory / "position").read_text().strip().endswith(" moves c2c4")
+    assert len((directory / "starts").read_text().splitlines()) == 2
+    (directory / "retry").touch()
+    click(app, "Повторить анализ")
+    wait_for(app, named("Оценка за чёрных"))
+    wait_for(app, named("e7e5"))
+    click(app, "Анализировать позицию")
+    wait_for(app, named("Из кэша"))
+    assert len((directory / "starts").read_text().splitlines()) == 3
+    executable.write_text("changed")
+    click(app, "Анализировать позицию")
+    wait_for(app, named("снова выберите Stockfish"))
+    print("Native Stockfish: c4 history, two crashes, retry, Black PV, cache and replacement rejection")
+
+
 metadata = json.loads(subprocess.check_output(
     ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"]))
 version = next(p["version"] for p in metadata["packages"] if p["name"] == "desktop")
@@ -130,6 +186,7 @@ with tempfile.TemporaryDirectory() as profile:
             submit(process, "c2c4", "Гипотеза", label="Ход в UCI (e2e4, e7e8n)", action="Сделать пробный ход")
             click(process, "Перевернуть доску")
             wait_for(process, named("Чёрные снизу"))
+            engine_retry(process, Path(profile))
             submit(process, "Training", "Добавлено в коллекцию.", label="Новая или существующая коллекция",
                    action="Добавить в коллекцию")
             exports = database.parent / "exports"

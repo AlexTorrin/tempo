@@ -692,7 +692,9 @@ name = "desktop"
 version = "0.1.0"
 dependencies = [
  "adapters",
+ "engine",
  "game-library",
+ "gtk",
  "proptest",
  "serde",
  "serde_json",
