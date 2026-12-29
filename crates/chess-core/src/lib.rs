@@ -102,6 +102,10 @@ impl PositionSnapshot {
         self.position.is_stalemate()
     }
 
+    pub fn white_to_move(&self) -> bool {
+        self.position.turn().is_white()
+    }
+
     pub fn play_san(&self, input: &str) -> Result<(Self, MoveNotation), ChessError> {
         bounded(input, MAX_MOVE_BYTES)?;
         let san: SanPlus = input.parse().map_err(|_| ChessError::InvalidNotation)?;
@@ -175,6 +179,16 @@ impl GameLine {
 
     pub fn current(&self) -> &PositionSnapshot {
         self.steps.last().map_or(&self.root, |(pos, _)| pos)
+    }
+
+    pub fn root(&self) -> &PositionSnapshot {
+        &self.root
+    }
+
+    /// Automatic endings at this node. Claimable draws remain playable.
+    pub fn is_terminal(&self) -> bool {
+        let position = &self.current().position;
+        position.is_game_over() || position.halfmoves() >= 150 || self.repetition_occurrences() >= 5
     }
 
     pub fn moves(&self) -> Vec<&MoveNotation> {

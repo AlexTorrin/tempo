@@ -132,6 +132,16 @@ with `stockfish` as a relative path: expect `Executable` and a nonzero exit.
 negotiation, invalid ranges, output limits, stale replies, crash recovery,
 shutdown and timeouts without requiring Stockfish on CI.
 
+### 02A.2 Stockfish search
+
+Run `cargo run --locked -p engine --example search -- /usr/games/stockfish`
+with a trusted installation. After `1.e4` expect Black's perspective and
+two replayable lines headed by `e7e5` and `c7c5` in either order. The example
+checks both from the original history. Depth, score and completed nodes vary.
+`cargo test --locked -p engine` also exercises an unrestricted promotion
+study, terminal roots, invalid constraints, illegal continuations, partial
+iterations, stale replies, crashes and the stop/drain cancellation sequence.
+
 ### Suite coverage
 - Replay PGN including branches, underpromotion, en passant, both castlings, repetition and illegal tokens. Property-test replay/undo and SAN round trips.
 - Fake UCI transcript handles black-to-move scores, mate, missing MultiPV, stale bestmove and timeout. Real local engine smoke checks legality, no brittle exact score.

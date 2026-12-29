@@ -1,12 +1,16 @@
-//! Stockfish startup supervision. A successful probe is capability data only.
+//! Supervised Stockfish processes. A successful probe is capability data only.
 #![forbid(unsafe_code)]
 
+mod search;
+use search::Job;
+pub use search::{Evidence, Iteration, Score, Variation, search};
 use std::{path::Path, process::Stdio, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdout, Command},
     time::timeout,
 };
+pub use tokio_util::sync::CancellationToken;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Settings {
@@ -41,6 +45,10 @@ pub enum Error {
     Exit,
     Timeout,
     Cleanup,
+    Terminal,
+    Candidates,
+    Cancelled,
+    Incomplete,
 }
 
 impl From<std::io::Error> for Error {
@@ -56,6 +64,18 @@ pub async fn probe(path: &Path, settings: Settings) -> Result<Probe, Error> {
 }
 
 async fn supervise(path: &Path, settings: Settings, deadline: Duration) -> Result<Probe, Error> {
+    run(path, settings, deadline, None, &CancellationToken::new())
+        .await
+        .map(|(probe, _)| probe)
+}
+
+async fn run(
+    path: &Path,
+    settings: Settings,
+    deadline: Duration,
+    job: Option<&Job<'_>>,
+    cancel: &CancellationToken,
+) -> Result<(Probe, Option<Iteration>), Error> {
     if !(1..=16).contains(&settings.threads)
         || !(1..=512).contains(&settings.hash_mib)
         || !(1..=8).contains(&settings.multipv)
@@ -67,6 +87,9 @@ async fn supervise(path: &Path, settings: Settings, deadline: Duration) -> Resul
     }
     let path = path.canonicalize().map_err(|_| Error::Executable)?;
     for attempts in 1..=2 {
+        if cancel.is_cancelled() {
+            return Err(Error::Cancelled);
+        }
         let mut child = Command::new(&path)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -74,19 +97,25 @@ async fn supervise(path: &Path, settings: Settings, deadline: Duration) -> Resul
             .kill_on_drop(true)
             .spawn()
             .map_err(|_| Error::Executable)?;
-        let result = timeout(deadline, exchange(&mut child, settings))
-            .await
-            .unwrap_or(Err(Error::Timeout));
+        let result = exchange(&mut child, settings, deadline, job, cancel).await;
         if result.is_err() && child.id().is_some() {
             child.kill().await.map_err(|_| Error::Cleanup)?;
+        }
+        if cancel.is_cancelled() {
+            return Err(Error::Cancelled);
         }
         match result {
             Err(Error::Exit | Error::Timeout) if attempts == 1 => continue,
             other => {
-                return other.map(|name| Probe {
-                    name,
-                    settings,
-                    attempts,
+                return other.map(|(name, iteration)| {
+                    (
+                        Probe {
+                            name,
+                            settings,
+                            attempts,
+                        },
+                        iteration,
+                    )
                 });
             }
         }
@@ -94,14 +123,66 @@ async fn supervise(path: &Path, settings: Settings, deadline: Duration) -> Resul
     unreachable!("second attempt always returns")
 }
 
-async fn exchange(child: &mut Child, settings: Settings) -> Result<String, Error> {
+async fn exchange(
+    child: &mut Child,
+    settings: Settings,
+    deadline: Duration,
+    job: Option<&Job<'_>>,
+    cancel: &CancellationToken,
+) -> Result<(String, Option<Iteration>), Error> {
     let mut input = child.stdin.take().ok_or(Error::Exit)?;
     let mut output = BufReader::new(child.stdout.take().ok_or(Error::Exit)?);
+    let started = tokio::time::Instant::now();
+    let startup = async {
+        let name = handshake(&mut input, &mut output, settings).await?;
+        if !output.buffer().is_empty() {
+            return Err(Error::Protocol);
+        }
+        if let Some(job) = job {
+            input.write_all(job.commands.as_bytes()).await?;
+        }
+        Ok::<_, Error>(name)
+    };
+    let name = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => return Err(Error::Cancelled),
+        result = timeout(deadline, startup) => result.map_err(|_| Error::Timeout)??,
+    };
+    let iteration = if let Some(job) = job {
+        Some(job.collect(child, &mut input, &mut output, cancel).await?)
+    } else {
+        None
+    };
+    let shutdown = if job.is_some() {
+        deadline
+    } else {
+        deadline.saturating_sub(started.elapsed())
+    };
+    timeout(shutdown, async {
+        input.write_all(b"quit\n").await?;
+        drop(input);
+        if !output.fill_buf().await?.is_empty() {
+            return Err(Error::Protocol);
+        }
+        if !child.wait().await?.success() {
+            return Err(Error::Exit);
+        }
+        Ok((name, iteration))
+    })
+    .await
+    .map_err(|_| Error::Timeout)?
+}
+
+async fn handshake(
+    input: &mut tokio::process::ChildStdin,
+    output: &mut BufReader<ChildStdout>,
+    settings: Settings,
+) -> Result<String, Error> {
     let mut remaining = 512;
     input.write_all(b"uci\n").await?;
     let mut hello = Hello::default();
     loop {
-        let line = next_line(&mut output, &mut remaining).await?;
+        let line = next_line(output, &mut remaining).await?;
         if line == "uciok" {
             break;
         }
@@ -123,18 +204,13 @@ async fn exchange(child: &mut Child, settings: Settings) -> Result<String, Error
     }
     input.write_all(b"isready\n").await?;
     loop {
-        let line = next_line(&mut output, &mut remaining).await?;
+        let line = next_line(output, &mut remaining).await?;
         if line == "readyok" {
             break;
         }
         if !line.starts_with("info string ") && !line.is_empty() {
             return Err(Error::Protocol);
         }
-    }
-    input.write_all(b"quit\n").await?;
-    drop(input);
-    if !child.wait().await?.success() {
-        return Err(Error::Exit);
     }
     Ok(name)
 }
@@ -177,7 +253,10 @@ impl Hello {
             }
         } else if let Some(option) = line.strip_prefix("option name ") {
             self.option(option)?;
-        } else if line == "readyok" || line.starts_with("bestmove") {
+        } else if line == "readyok"
+            || line.starts_with("bestmove")
+            || line.starts_with("info depth")
+        {
             return Err(Error::Protocol);
         }
         Ok(())

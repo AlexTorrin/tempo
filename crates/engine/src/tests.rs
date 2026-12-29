@@ -1,4 +1,5 @@
 use super::*;
+use chess_core::{GameLine, PositionSnapshot};
 use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf};
 use tokio::sync::Mutex;
 
@@ -160,6 +161,234 @@ async fn deadline_includes_shutdown_and_caps_restarts() {
         let engine = Fixture::new(&format!("{phase}\nexec sleep 30"));
         let result = supervise(&engine.1, SETTINGS, Duration::from_millis(250)).await;
         assert_eq!(result, Err(Error::Timeout));
+        assert_eq!(engine.launches(), 2);
+    }
+}
+
+const START: &str = r#"
+read -r line
+test "$line" = 'position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 moves e2e4'
+read -r line
+test "$line" = 'go nodes 5000 searchmoves e7e5 c7c5'
+"#;
+const PAIR: &str = "info depth 5 multipv 1 score cp -23 nodes 200 pv e7e5 g1f3
+info depth 5 multipv 2 score mate -4 nodes 200 pv c7c5";
+const MOVES: &[&str] = &["e7e5", "c7c5"];
+
+fn fixture(body: &str) -> Fixture {
+    let setup = READY.split("echo readyok").next().unwrap();
+    Fixture::new(&format!(
+        "{HELLO}{setup}echo readyok\n{START}\n{body}\nread -r line\ntest \"$line\" = quit"
+    ))
+}
+
+fn after_e4() -> GameLine {
+    let mut line = GameLine::default();
+    line.play_san("e4").unwrap();
+    line
+}
+
+async fn transcript(text: &str) -> Result<Evidence, Error> {
+    let engine = fixture(&format!("echo '{text}'"));
+    search(
+        &engine.1,
+        SETTINGS,
+        &after_e4(),
+        5000,
+        MOVES,
+        &CancellationToken::new(),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn exact_black_lines_survive_incomplete_or_bound_updates() {
+    let _guard = PROCESS_TEST.lock().await;
+    for tail in [
+        "info depth 6 multipv 1 score mate 2 nodes 300 pv e7e5",
+        "info depth 6 multipv 1 score cp 2 upperbound nodes 5000 pv e7e5\ninfo depth 5 multipv 2 score cp -30 nodes 5000 pv c7c5",
+    ] {
+        let result = transcript(&format!("{PAIR}\n{tail}\nbestmove e7e5 ponder g1f3"))
+            .await
+            .unwrap();
+        assert!(!result.white_to_move);
+        assert_eq!(result.iteration.depth, 5);
+        assert_eq!(result.iteration.nodes, 200);
+        assert_eq!(result.iteration.lines[0].score, Score::Centipawns(-23));
+        assert_eq!(result.iteration.lines[1].score, Score::Mate(-4));
+        assert_eq!(result.iteration.lines[0].moves, ["e7e5", "g1f3"]);
+    }
+}
+
+#[tokio::test]
+async fn missing_or_stale_lines_never_supply_evidence() {
+    let _guard = PROCESS_TEST.lock().await;
+    for text in [
+        String::new(),
+        PAIR.lines().next().unwrap().to_owned(),
+        PAIR.replace("depth 5 multipv 2", "depth 4 multipv 2"),
+        PAIR.replace("-23", "-23 lowerbound"),
+    ] {
+        assert_eq!(
+            transcript(&format!("{text}\nbestmove e7e5")).await,
+            Err(Error::Incomplete)
+        );
+    }
+    for text in [
+        PAIR.replace("g1f3", "g1g4"),
+        PAIR.replace("c7c5", "c7c6"),
+        PAIR.replace("c7c5", "e7e5"),
+        PAIR.replace("multipv 2", "multipv 3"),
+        PAIR.replace("-4 nodes 200", "-4 nodes 100"),
+        PAIR.replace("mate -4", "mate 0"),
+        PAIR.replace("cp -23", "cp ?"),
+        format!("{PAIR}\nbestmove c7c5"),
+        format!("{PAIR}\nbestmove e7e5 ponder e7e6"),
+        format!("{PAIR}\nbestmove e7e5"),
+    ] {
+        assert_eq!(
+            transcript(&format!("{text}\nbestmove e7e5")).await,
+            Err(Error::Protocol),
+            "{text}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn unrestricted_study_preserves_fen_and_replays_promotion() {
+    let _guard = PROCESS_TEST.lock().await;
+    let fen = "7k/4P3/8/8/8/8/8/7K w - - 17 42";
+    let line = GameLine::new(PositionSnapshot::from_fen(fen).unwrap());
+    let setup = READY
+        .split("echo readyok")
+        .next()
+        .unwrap()
+        .replace("MultiPV value 3", "MultiPV value 1");
+    let engine = Fixture::new(&format!(
+        r#"{HELLO}{setup}echo readyok
+read -r line
+test "$line" = 'position fen {fen}'
+read -r line
+test "$line" = 'go nodes 5000'
+echo 'info depth 3 multipv 1 score cp 600 nodes 230 pv e7e8q h8g7'
+echo 'bestmove e7e8q'
+read -r line
+test "$line" = quit"#
+    ));
+    let settings = Settings {
+        multipv: 1,
+        ..SETTINGS
+    };
+    let result = search(
+        &engine.1,
+        settings,
+        &line,
+        5000,
+        &[],
+        &CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    assert!(result.white_to_move);
+    assert_eq!(result.iteration.lines[0].moves, ["e7e8q", "h8g7"]);
+    assert_eq!(line.current().fen(), fen);
+}
+
+#[test]
+fn terminal_nodes_and_invalid_requests_do_not_start_searches() {
+    for fen in [
+        "7k/6Q1/6K1/8/8/8/8/8 b - - 0 42",
+        "7k/5Q2/6K1/8/8/8/8/8 b - - 0 42",
+        "7k/8/8/8/8/8/8/7K w - - 0 1",
+        "7k/8/8/8/8/8/8/R6K w - - 150 100",
+    ] {
+        let line = GameLine::new(PositionSnapshot::from_fen(fen).unwrap());
+        assert!(matches!(Job::new(&line, 10, &[], 1), Err(Error::Terminal)));
+    }
+    let mut line = GameLine::default();
+    for cycle in 1..=4 {
+        for m in ["Nf3", "Nf6", "Ng1", "Ng8"] {
+            line.play_san(m).unwrap();
+        }
+        assert_eq!(line.is_terminal(), cycle == 4);
+    }
+    let line = after_e4();
+    for nodes in [0, 100_000_001] {
+        assert!(matches!(Job::new(&line, nodes, &[], 1), Err(Error::Limits)));
+    }
+    for moves in [
+        &["e7e5", "e7e5"],
+        &["e7e5", "e2e4"],
+        &["e7e5", "c7c5\nquit"],
+    ] {
+        assert!(matches!(
+            Job::new(&line, 1, moves, 1),
+            Err(Error::Candidates)
+        ));
+    }
+}
+
+const STOP: &str = r#"
+echo searching > "$0.state"
+read -r line
+test "$line" = stop
+echo 'info string stopped'
+echo 'bestmove e7e5'
+read -r line
+test "$line" = quit
+echo drained >> "$0.state"
+exit 0
+"#;
+
+#[tokio::test]
+async fn cancellation_stops_and_drains_without_retry() {
+    let _guard = PROCESS_TEST.lock().await;
+    let engine = fixture(&format!("echo '{PAIR}'\n{STOP}"));
+    let state = engine.1.with_extension("state");
+    let token = CancellationToken::new();
+    let line = after_e4();
+    let (result, ()) = tokio::join!(
+        search(&engine.1, SETTINGS, &line, 5000, MOVES, &token),
+        async {
+            timeout(Duration::from_secs(3), async {
+                while !state.exists() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .unwrap();
+            token.cancel();
+        }
+    );
+    assert_eq!(result, Err(Error::Cancelled));
+    assert_eq!(fs::read_to_string(state).unwrap(), "searching\ndrained\n");
+    assert_eq!(engine.launches(), 1);
+}
+
+#[tokio::test]
+async fn timeout_drains_and_crash_discards_in_flight_lines() {
+    let _guard = PROCESS_TEST.lock().await;
+    let line = after_e4();
+    let mut job = Job::new(&line, 5000, MOVES, 3).unwrap();
+    job.deadline = Duration::from_millis(250);
+    for (body, error) in [(STOP, Error::Timeout), ("exit 7", Error::Exit)] {
+        let engine = fixture(&format!("echo '{PAIR}'\n{body}"));
+        let result = run(
+            &engine.1,
+            SETTINGS,
+            Duration::from_secs(3),
+            Some(&job),
+            &CancellationToken::new(),
+        )
+        .await;
+        if error == Error::Timeout {
+            assert!(
+                fs::read_to_string(engine.1.with_extension("state"))
+                    .unwrap()
+                    .ends_with("drained\n")
+            );
+        }
+        assert_eq!(result, Err(error));
         assert_eq!(engine.launches(), 2);
     }
 }
