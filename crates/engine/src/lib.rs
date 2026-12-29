@@ -1,7 +1,9 @@
 //! Supervised Stockfish processes. A successful probe is capability data only.
 #![forbid(unsafe_code)]
 
+mod queue;
 mod search;
+pub use queue::{Cache, Completed, Installation, Priority, Queue, Request, Run};
 use search::Job;
 pub use search::{Evidence, Iteration, Score, Variation, search};
 use std::{path::Path, process::Stdio, time::Duration};
@@ -12,7 +14,7 @@ use tokio::{
 };
 pub use tokio_util::sync::CancellationToken;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Settings {
     pub threads: u32,
     pub hash_mib: u32,
@@ -29,7 +31,7 @@ impl Default for Settings {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Probe {
     pub name: String,
     pub settings: Settings,
@@ -38,6 +40,8 @@ pub struct Probe {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
+    Busy,
+    Storage,
     Executable,
     Limits,
     Unsupported,
@@ -76,12 +80,7 @@ async fn run(
     job: Option<&Job<'_>>,
     cancel: &CancellationToken,
 ) -> Result<(Probe, Option<Iteration>), Error> {
-    if !(1..=16).contains(&settings.threads)
-        || !(1..=512).contains(&settings.hash_mib)
-        || !(1..=8).contains(&settings.multipv)
-    {
-        return Err(Error::Limits);
-    }
+    settings.validate()?;
     if !path.is_absolute() || !path.is_file() {
         return Err(Error::Executable);
     }
@@ -121,6 +120,18 @@ async fn run(
         }
     }
     unreachable!("second attempt always returns")
+}
+
+impl Settings {
+    fn validate(self) -> Result<(), Error> {
+        if !(1..=16).contains(&self.threads)
+            || !(1..=512).contains(&self.hash_mib)
+            || !(1..=8).contains(&self.multipv)
+        {
+            return Err(Error::Limits);
+        }
+        Ok(())
+    }
 }
 
 async fn exchange(

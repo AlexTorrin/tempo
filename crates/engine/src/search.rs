@@ -8,26 +8,26 @@ use tokio::{
 };
 
 /// Signed from the side to move at the search root. Mate distance is in moves.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Score {
     Centipawns(i32),
     Mate(i32),
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Variation {
     pub score: Score,
     pub moves: Vec<String>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Iteration {
     pub depth: u16,
     pub nodes: u64,
     pub lines: Vec<Variation>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Evidence {
     pub engine: Probe,
     pub white_to_move: bool,
@@ -107,6 +107,36 @@ impl<'a> Job<'a> {
             candidates,
             width: count.min(multipv as usize),
             deadline: Duration::from_secs(60),
+        })
+    }
+
+    pub(super) fn accepts(&self, evidence: &Evidence) -> bool {
+        let iteration = &evidence.iteration;
+        if iteration.depth == 0
+            || iteration.nodes == 0
+            || iteration.lines.len() != self.width
+            || evidence.white_to_move != self.root.white_to_move()
+        {
+            return false;
+        }
+        iteration.lines.iter().enumerate().all(|(index, pv)| {
+            let Some(first) = pv.moves.first() else {
+                return false;
+            };
+            let valid_score = match pv.score {
+                Score::Centipawns(cp) => cp.unsigned_abs() <= 32_000,
+                Score::Mate(m) => (1..=256).contains(&m.unsigned_abs()),
+            };
+            valid_score
+                && (self.candidates.is_empty() || self.candidates.contains(&first.as_str()))
+                && !iteration.lines[..index]
+                    .iter()
+                    .any(|other| other.moves.first() == Some(first))
+                && replay(
+                    self.root,
+                    &pv.moves.iter().map(String::as_str).collect::<Vec<_>>(),
+                )
+                .is_ok()
         })
     }
 

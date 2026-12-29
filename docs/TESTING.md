@@ -142,6 +142,17 @@ checks both from the original history. Depth, score and completed nodes vary.
 study, terminal roots, invalid constraints, illegal continuations, partial
 iterations, stale replies, crashes and the stop/drain cancellation sequence.
 
+### 02A.3 Stockfish queue and cache
+
+Run `cargo run --locked -p adapters --example cached_search -- /usr/games/stockfish`
+with a trusted embedded-network build. The temporary profile should report
+`id=1 cached=false`, `id=1 cached=true` for the same 20,000-node request,
+then `id=2 cached=false` for 30,000 nodes. The first two PVs must match.
+Run `cargo test --locked -p adapters --test engine` on Linux for process
+handoff (`stop`, `quit`, then next launch), resource rejection, crash and
+illegal PV handling, version and history isolation, corrupt rows, refresh,
+restart and full backup recovery.
+
 ### Suite coverage
 - Replay PGN including branches, underpromotion, en passant, both castlings, repetition and illegal tokens. Property-test replay/undo and SAN round trips.
 - Fake UCI transcript handles black-to-move scores, mate, missing MultiPV, stale bestmove and timeout. Real local engine smoke checks legality, no brittle exact score.

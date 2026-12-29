@@ -305,7 +305,7 @@ async fn migration_upgrades_existing_imports_without_replacing_the_database() {
     db.close().await;
     let mut conn = inspect(&dir).await;
     // Reconstruct the exact version-1 schema in an isolated profile.
-    sqlx::raw_sql("DROP TABLE memberships; DROP TABLE collection_state; DROP TABLE workspace; DROP TABLE review_nodes; DELETE FROM _sqlx_migrations WHERE version>=2;")
+    sqlx::raw_sql("DROP TABLE engine_runs; DROP TABLE memberships; DROP TABLE collection_state; DROP TABLE workspace; DROP TABLE review_nodes; DELETE FROM _sqlx_migrations WHERE version>=2;")
         .execute(&mut conn).await.unwrap();
     conn.close().await.unwrap();
     let db = Library::open(dir.path()).await.unwrap();

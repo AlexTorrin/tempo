@@ -6,6 +6,8 @@ version = 4
 name = "adapters"
 version = "0.1.0"
 dependencies = [
+ "chess-core",
+ "engine",
  "game-library",
  "libsqlite3-sys",
  "serde_json",
@@ -871,6 +873,9 @@ name = "engine"
 version = "0.1.0"
 dependencies = [
  "chess-core",
+ "serde",
+ "serde_json",
+ "sha2",
  "tempfile",
  "tokio",
  "tokio-util",

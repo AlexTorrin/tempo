@@ -8,6 +8,7 @@ publish = false
 workspace = true
 
 [dependencies]
+engine = { version = "0.1.0", path = "../engine" }
 game-library = { version = "0.1.0", path = "../game-library" }
 libsqlite3-sys = "=0.40.0"
 tempfile = "3"
@@ -17,4 +18,5 @@ sha2 = "0.11"
 sqlx = { version = "0.9.1", default-features = false, features = ["sqlite-bundled", "runtime-tokio", "migrate", "macros"] }
 
 [dev-dependencies]
+chess-core = { version = "0.1.0", path = "../chess-core" }
 tokio = { version = "1", features = ["macros", "rt"] }
