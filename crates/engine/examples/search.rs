@@ -25,6 +25,13 @@ async fn main() -> Result<(), Error> {
     assert_eq!(result.iteration.lines.len(), 2);
     for pv in &result.iteration.lines {
         assert!(candidates.contains(&pv.moves[0].as_str()));
+        if let Some(wdl) = pv.wdl {
+            println!(
+                "{}: Black engine expectation {} bp",
+                pv.moves[0],
+                wdl.expectation_basis_points()
+            );
+        }
         let mut replay = line.clone();
         for m in &pv.moves {
             replay.play_uci(m).unwrap();

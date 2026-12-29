@@ -168,6 +168,16 @@ bridge. It checks the c4 history, two failed child attempts, unchanged FEN,
 explicit retry, Black PV, cache reuse and rejection after file replacement.
 Vitest checks separate mate and centipawn output and revision invalidation.
 
+### 02B.1 Stockfish expectation
+
+Run `cargo run --locked -p engine --example search -- /usr/games/stockfish`
+with Stockfish 17.1. After e4, verify two legal Black lines with `show_wdl:
+true`. Each printed expectation in basis points equals ten times wins plus
+five times draws from that line's WDL triple. Scores vary. Run
+`cargo test --locked -p engine -p adapters --lib --test engine` for absent
+support, invalid totals, missing counts, bounds after WDL, signed mate,
+cache round trips and rejection of incompatible or malformed rows.
+
 ### Suite coverage
 - Replay PGN including branches, underpromotion, en passant, both castlings, repetition and illegal tokens. Property-test replay/undo and SAN round trips.
 - Fake UCI transcript handles black-to-move scores, mate, missing MultiPV, stale bestmove and timeout. Real local engine smoke checks legality, no brittle exact score.

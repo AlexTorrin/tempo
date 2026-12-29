@@ -5,7 +5,7 @@ mod queue;
 mod search;
 pub use queue::{Cache, Completed, Installation, Priority, Queue, Request, Run};
 use search::Job;
-pub use search::{Evidence, Iteration, Score, Variation, search};
+pub use search::{Evidence, Iteration, Score, Variation, Wdl, search};
 use std::{path::Path, process::Stdio, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -34,6 +34,7 @@ impl Default for Settings {
 #[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Probe {
     pub name: String,
+    pub show_wdl: bool,
     pub settings: Settings,
     pub attempts: u8,
 }
@@ -106,10 +107,11 @@ async fn run(
         match result {
             Err(Error::Exit | Error::Timeout) if attempts == 1 => continue,
             other => {
-                return other.map(|(name, iteration)| {
+                return other.map(|(name, show_wdl, iteration)| {
                     (
                         Probe {
                             name,
+                            show_wdl,
                             settings,
                             attempts,
                         },
@@ -140,27 +142,31 @@ async fn exchange(
     deadline: Duration,
     job: Option<&Job<'_>>,
     cancel: &CancellationToken,
-) -> Result<(String, Option<Iteration>), Error> {
+) -> Result<(String, bool, Option<Iteration>), Error> {
     let mut input = child.stdin.take().ok_or(Error::Exit)?;
     let mut output = BufReader::new(child.stdout.take().ok_or(Error::Exit)?);
     let started = tokio::time::Instant::now();
     let startup = async {
-        let name = handshake(&mut input, &mut output, settings).await?;
+        let identity = handshake(&mut input, &mut output, settings).await?;
         if !output.buffer().is_empty() {
             return Err(Error::Protocol);
         }
         if let Some(job) = job {
             input.write_all(job.commands.as_bytes()).await?;
         }
-        Ok::<_, Error>(name)
+        Ok::<_, Error>(identity)
     };
-    let name = tokio::select! {
+    let (name, show_wdl) = tokio::select! {
         biased;
         _ = cancel.cancelled() => return Err(Error::Cancelled),
         result = timeout(deadline, startup) => result.map_err(|_| Error::Timeout)??,
     };
     let iteration = if let Some(job) = job {
-        Some(job.collect(child, &mut input, &mut output, cancel).await?)
+        let iteration = job.collect(child, &mut input, &mut output, cancel).await?;
+        if !iteration.matches_wdl(show_wdl) {
+            return Err(Error::Protocol);
+        }
+        Some(iteration)
     } else {
         None
     };
@@ -178,7 +184,7 @@ async fn exchange(
         if !child.wait().await?.success() {
             return Err(Error::Exit);
         }
-        Ok((name, iteration))
+        Ok((name, show_wdl, iteration))
     })
     .await
     .map_err(|_| Error::Timeout)?
@@ -188,7 +194,7 @@ async fn handshake(
     input: &mut tokio::process::ChildStdin,
     output: &mut BufReader<ChildStdout>,
     settings: Settings,
-) -> Result<String, Error> {
+) -> Result<(String, bool), Error> {
     let mut remaining = 512;
     input.write_all(b"uci\n").await?;
     let mut hello = Hello::default();
@@ -213,6 +219,11 @@ async fn handshake(
             .write_all(format!("setoption name {key} value {value}\n").as_bytes())
             .await?;
     }
+    if hello.show_wdl {
+        input
+            .write_all(b"setoption name UCI_ShowWDL value true\n")
+            .await?;
+    }
     input.write_all(b"isready\n").await?;
     loop {
         let line = next_line(output, &mut remaining).await?;
@@ -223,7 +234,7 @@ async fn handshake(
             return Err(Error::Protocol);
         }
     }
-    Ok(name)
+    Ok((name, hello.show_wdl))
 }
 
 async fn next_line(
@@ -248,6 +259,7 @@ const OPTIONS: [&str; 3] = ["Threads", "Hash", "MultiPV"];
 #[derive(Default)]
 struct Hello {
     name: Option<String>,
+    show_wdl: bool,
     ranges: [Option<(u32, u32)>; 3],
 }
 
@@ -277,6 +289,14 @@ impl Hello {
         let Some((key, definition)) = option.split_once(" type ") else {
             return Err(Error::Protocol);
         };
+        if key == "UCI_ShowWDL" {
+            if self.show_wdl || !matches!(definition, "check default false" | "check default true")
+            {
+                return Err(Error::Protocol);
+            }
+            self.show_wdl = true;
+            return Ok(());
+        }
         let Some(index) = OPTIONS.iter().position(|&k| k == key) else {
             return Ok(());
         };

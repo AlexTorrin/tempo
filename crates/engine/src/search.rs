@@ -14,9 +14,38 @@ pub enum Score {
     Mate(i32),
 }
 
+/// Stockfish win, draw and loss counts per thousand for the root mover.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "[u16; 3]")]
+pub struct Wdl([u16; 3]);
+
+impl TryFrom<[u16; 3]> for Wdl {
+    type Error = &'static str;
+
+    fn try_from(counts: [u16; 3]) -> Result<Self, Self::Error> {
+        if counts.into_iter().map(u32::from).sum::<u32>() != 1000 {
+            return Err("invalid Stockfish WDL total");
+        }
+        Ok(Self(counts))
+    }
+}
+
+impl Wdl {
+    pub fn counts(self) -> [u16; 3] {
+        self.0
+    }
+
+    /// Exact (wins + draws / 2) / 1000, scaled to 0..=10_000.
+    pub fn expectation_basis_points(self) -> u16 {
+        let [wins, draws, _] = self.0;
+        10 * wins + 5 * draws
+    }
+}
+
 #[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Variation {
     pub score: Score,
+    pub wdl: Option<Wdl>,
     pub moves: Vec<String>,
 }
 
@@ -25,6 +54,12 @@ pub struct Iteration {
     pub depth: u16,
     pub nodes: u64,
     pub lines: Vec<Variation>,
+}
+
+impl Iteration {
+    pub(super) fn matches_wdl(&self, enabled: bool) -> bool {
+        self.lines.iter().all(|line| line.wdl.is_some() == enabled)
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -115,6 +150,7 @@ impl<'a> Job<'a> {
         if iteration.depth == 0
             || iteration.nodes == 0
             || iteration.lines.len() != self.width
+            || !iteration.matches_wdl(evidence.engine.show_wdl)
             || evidence.white_to_move != self.root.white_to_move()
         {
             return false;
@@ -211,30 +247,37 @@ impl<'a> Job<'a> {
         replay(self.root, moves)?;
         let mut row = Row::default();
         let mut tokens = header.iter().copied();
+        let mut score = None;
+        let mut wdl = None;
         while let Some(key) = tokens.next() {
+            if matches!(key, "upperbound" | "lowerbound") && score.is_some() && !row.bound {
+                row.bound = true;
+                continue;
+            }
             let value = tokens.next().ok_or(Error::Protocol)?;
             match key {
                 "depth" if row.depth == 0 => row.depth = positive(value)?,
                 "multipv" if row.rank == 0 => row.rank = positive(value)?,
                 "nodes" if row.nodes == 0 => row.nodes = positive(value)?,
-                "score" if row.line.is_none() => {
+                "wdl" if wdl.is_none() => {
+                    let draw = tokens.next().ok_or(Error::Protocol)?;
+                    let loss = tokens.next().ok_or(Error::Protocol)?;
+                    let counts = [value, draw, loss].map(str::parse::<u16>);
+                    let [Ok(w), Ok(d), Ok(l)] = counts else {
+                        return Err(Error::Protocol);
+                    };
+                    wdl = Some(Wdl::try_from([w, d, l]).map_err(|_| Error::Protocol)?);
+                }
+                "score" if score.is_none() => {
                     let number = tokens
                         .next()
                         .ok_or(Error::Protocol)?
                         .parse::<i32>()
                         .map_err(|_| Error::Protocol)?;
-                    let score = match value {
+                    score = Some(match value {
                         "cp" if number.unsigned_abs() <= 32_000 => Score::Centipawns(number),
                         "mate" if (1..=256).contains(&number.unsigned_abs()) => Score::Mate(number),
                         _ => return Err(Error::Protocol),
-                    };
-                    row.bound = matches!(tokens.clone().next(), Some("upperbound" | "lowerbound"));
-                    if row.bound {
-                        tokens.next();
-                    }
-                    row.line = Some(Variation {
-                        score,
-                        moves: moves.iter().map(|s| s.to_string()).collect(),
                     });
                 }
                 "seldepth" | "nps" | "hashfull" | "tbhits" | "time" => {
@@ -243,9 +286,14 @@ impl<'a> Job<'a> {
                 _ => return Err(Error::Protocol),
             }
         }
-        if row.depth == 0 || row.nodes == 0 || row.rank == 0 || row.line.is_none() {
+        if row.depth == 0 || row.nodes == 0 || row.rank == 0 {
             return Err(Error::Protocol);
         }
+        row.line = Some(Variation {
+            score: score.ok_or(Error::Protocol)?,
+            wdl,
+            moves: moves.iter().map(|s| s.to_string()).collect(),
+        });
         Ok(row)
     }
 }

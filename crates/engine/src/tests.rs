@@ -133,6 +133,7 @@ async fn rejects_stale_and_malformed_output_without_retry() {
             "{HELLO}\nwhile read -r line; do\nif [ \"$line\" = isready ]; then echo bestmove e2e4; fi\ndone"
         ),
         HELLO.replace("max 64", "max ?"),
+        HELLO.replace("Clear Hash type button", "UCI_ShowWDL type spin default 1"),
         HELLO.replace(
             "Clear Hash type button",
             "Hash type spin default 1 min 1 max 64",
@@ -212,11 +213,83 @@ async fn exact_black_lines_survive_incomplete_or_bound_updates() {
             .await
             .unwrap();
         assert!(!result.white_to_move);
+        assert!(!result.engine.show_wdl);
+        assert!(result.iteration.lines.iter().all(|line| line.wdl.is_none()));
         assert_eq!(result.iteration.depth, 5);
         assert_eq!(result.iteration.nodes, 200);
         assert_eq!(result.iteration.lines[0].score, Score::Centipawns(-23));
         assert_eq!(result.iteration.lines[1].score, Score::Mate(-4));
         assert_eq!(result.iteration.lines[0].moves, ["e7e5", "g1f3"]);
+    }
+}
+
+async fn wdl_transcript(text: &str) -> Result<Evidence, Error> {
+    let hello = HELLO.replace(
+        "Clear Hash type button",
+        "UCI_ShowWDL type check default false",
+    );
+    let setup = READY
+        .split("echo readyok")
+        .next()
+        .unwrap()
+        .replace("isready", "'setoption name UCI_ShowWDL value true' isready");
+    let engine = Fixture::new(&format!(
+        "{hello}{setup}echo readyok\n{START}\necho '{text}\nbestmove e7e5'\nread -r line\ntest \"$line\" = quit"
+    ));
+    search(
+        &engine.1,
+        SETTINGS,
+        &after_e4(),
+        5000,
+        MOVES,
+        &CancellationToken::new(),
+    )
+    .await
+}
+
+const WDL_PAIR: &str = "info depth 5 multipv 1 score cp -23 wdl 15 901 84 nodes 200 pv e7e5 g1f3
+info depth 5 multipv 2 score mate -4 wdl 0 0 1000 nodes 200 pv c7c5";
+
+#[tokio::test]
+async fn keeps_exact_black_expectation_and_ignores_bounds_after_wdl() {
+    let _guard = PROCESS_TEST.lock().await;
+    let bound = WDL_PAIR
+        .replace("depth 5", "depth 6")
+        .replace("15 901 84", "1000 0 0 lowerbound");
+    let result = wdl_transcript(&format!("{WDL_PAIR}\n{bound}"))
+        .await
+        .unwrap();
+    assert!(result.engine.show_wdl);
+    assert!(!result.white_to_move);
+    assert_eq!(result.iteration.depth, 5);
+    let lines = result.iteration.lines;
+    assert_eq!(lines[0].wdl.unwrap().counts(), [15, 901, 84]);
+    assert_eq!(lines[0].wdl.unwrap().expectation_basis_points(), 4655);
+    assert_eq!(lines[1].wdl.unwrap().expectation_basis_points(), 0);
+    assert_eq!(lines[1].score, Score::Mate(-4));
+    assert_eq!(wdl_transcript(&bound).await, Err(Error::Incomplete));
+}
+
+#[tokio::test]
+async fn rejects_inconsistent_and_malformed_wdl() {
+    let _guard = PROCESS_TEST.lock().await;
+    assert_eq!(
+        transcript(&format!("{WDL_PAIR}\nbestmove e7e5")).await,
+        Err(Error::Protocol)
+    );
+    for bad in [
+        "",
+        "wdl 0 0",
+        "wdl -1 1 1000",
+        "wdl 65535 1 1000",
+        "wdl 0 999 0",
+        "wdl 1000 0 0 wdl 0 0 1000",
+    ] {
+        assert_eq!(
+            wdl_transcript(&WDL_PAIR.replace("wdl 15 901 84", bad)).await,
+            Err(Error::Protocol),
+            "{bad}"
+        );
     }
 }
 

@@ -19,15 +19,16 @@ echo 'id name Stockfish integration'
 echo 'option name Hash type spin default 16 min 1 max 64'
 echo 'option name Threads type spin default 1 min 1 max 4'
 echo 'option name MultiPV type spin default 1 min 1 max 3'
+echo 'option name UCI_ShowWDL type check default false'
 echo uciok
 while read -r line; do
  case "$line" in
     isready) echo readyok ;;
     'go nodes 500') echo running >> events ;;
     'go nodes 501') exit 1 ;;
-    'go nodes 502') echo 'info depth 3 multipv 1 score cp 10 nodes 502 pv e2e5'
+    'go nodes 502') echo 'info depth 3 multipv 1 score cp 10 wdl 50 920 30 nodes 502 pv e2e5'
                     echo 'bestmove e2e5' ;;
-    go*) echo 'info depth 3 multipv 1 score cp 10 nodes 99 pv e2e4 e7e5'
+    go*) echo 'info depth 3 multipv 1 score cp 10 wdl 50 920 30 nodes 99 pv e2e4 e7e5'
          echo 'bestmove e2e4' ;;
     stop) echo stop >> events; echo 'bestmove e2e4' ;;
     quit) echo quit >> events; exit 0 ;;
@@ -133,6 +134,10 @@ async fn cache_survives_restart_and_restore_and_retains_prior_runs() {
     assert_eq!(hit.id, first.id);
     assert_eq!(hit.evidence, first.evidence);
     assert_eq!(
+        hit.evidence.iteration.lines[0].wdl.unwrap().counts(),
+        [50, 920, 30]
+    );
+    assert_eq!(
         fs::read_to_string(dir.join("events")).unwrap(),
         "start\nquit\n"
     );
@@ -220,8 +225,10 @@ async fn corrupted_incompatible_and_illegal_rows_are_misses() {
             .unwrap();
     for (changed, payload) in [
         (key.clone(), value.replace("e2e4", "e2e5")),
+        (key.clone(), value.replace("[50,920,30]", "[50,921,30]")),
+        (key.clone(), value.replace("[50,920,30]", "null")),
         (
-            key.replace("stockfish-exact-v1", "stockfish-exact-v0"),
+            key.replace("stockfish-exact-v2", "stockfish-exact-v1"),
             value.clone(),
         ),
     ] {

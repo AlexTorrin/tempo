@@ -272,7 +272,7 @@ async fn analyze(
     let settings = request.settings;
     let job = Job::new(&request.line, request.nodes, &candidates, settings.multipv)?;
     let key = serde_json::to_string(&(
-        "stockfish-exact-v1",
+        "stockfish-exact-v2",
         "standard-v1",
         &files,
         settings,

@@ -49,6 +49,13 @@ Planned verification slices (parent acceptance remains unchanged):
 ## 02B · Move review
 Implement ENGINE_ANALYSIS grading, graph, per-side coverage and jump to critical moments. Re-evaluate one node without deleting the prior run. No score for unverified moves.
 
+Planned verification slices (parent acceptance remains unchanged):
+
+1. Negotiate optional Stockfish WDL, retain validated mover-relative counts and exact engine expectation per verified PV, and version cache compatibility. Exercise real and scripted processes, missing support and invalid evidence.
+2. Compare best and played moves at the same legal root and budget, searching missing candidates. Verify versioned grading boundaries, uncertainty, forced moves, Black perspective and independent White-oriented chart samples.
+3. Persist node/run references and classifier versions, support quick and deeper passes, append-only re-evaluation and per-side coverage. Verify restart, backup and incomplete jobs.
+4. Wire generated IPC and localized accessible review, thresholds, graph, critical jumps and node refresh. Exercise keyboard navigation, stale results and recovery on desktop.
+
 ## 03A · Online import
 Implement per-account adapters and manual refresh for both platforms. Fixture with two accounts on one host and shared game imports once with both perspectives.
 
