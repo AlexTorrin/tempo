@@ -178,6 +178,17 @@ five times draws from that line's WDL triple. Scores vary. Run
 support, invalid totals, missing counts, bounds after WDL, signed mate,
 cache round trips and rejection of incompatible or malformed rows.
 
+### 02B.2 single-ply review
+
+Run `cargo run --locked -p adapters --example review -- /usr/games/stockfish`
+with a trusted embedded-weight build. Inspect the three run IDs for Black
+after e4, Black restricted to f7f6 and White after f6. The loss is the
+difference of the first two mover expectations, floored at zero. The chart
+negates Black's first score and takes White's third score directly. Run
+`cargo test --locked -p analysis` and `cargo test --locked -p adapters --test review`
+for threshold edges, missing evidence, uncertainty, candidate reuse,
+bound rejection, forced capture and terminal chart handling.
+
 ### Suite coverage
 - Replay PGN including branches, underpromotion, en passant, both castlings, repetition and illegal tokens. Property-test replay/undo and SAN round trips.
 - Fake UCI transcript handles black-to-move scores, mate, missing MultiPV, stale bestmove and timeout. Real local engine smoke checks legality, no brittle exact score.

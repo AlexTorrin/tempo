@@ -1,0 +1,142 @@
+//! Review a single legal ply using verified, comparable Stockfish runs.
+#![forbid(unsafe_code)]
+
+use engine::{CancellationToken, Error, Priority, Queue, Request, Run, Score, Variation, Wdl};
+
+#[cfg(test)]
+mod tests;
+
+pub const CLASSIFIER: &str = "tempo-wdl-v1";
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Grade {
+    Best,
+    Excellent,
+    Good,
+    Inaccuracy,
+    Mistake,
+    Blunder,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Assessment {
+    Unavailable,
+    Uncertain,
+    Verified { grade: Grade, loss_bp: u16 },
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct WhiteSample {
+    pub score: Score,
+    pub expectation_bp: Option<u16>,
+}
+
+#[derive(Debug)]
+pub struct Review {
+    pub root: Run,
+    pub constrained: Option<Run>,
+    /// Zero-based index in the constrained run if present, otherwise the root.
+    pub played_index: usize,
+    pub resulting: Option<Run>,
+    pub forced: bool,
+    pub assessment: Assessment,
+    pub before: WhiteSample,
+    pub after: Option<WhiteSample>,
+}
+
+fn classify(best: Option<Wdl>, played: Option<Wdl>, top: bool) -> Assessment {
+    let (Some(best), Some(played)) = (best, played) else {
+        return Assessment::Unavailable;
+    };
+    let best = best.expectation_basis_points();
+    let played = played.expectation_basis_points();
+    if played > best + 200 {
+        return Assessment::Uncertain;
+    }
+    let loss_bp = best.saturating_sub(played);
+    let grade = match loss_bp {
+        _ if top => Grade::Best,
+        ..=200 => Grade::Excellent,
+        201..=500 => Grade::Good,
+        501..=1000 => Grade::Inaccuracy,
+        1001..=2000 => Grade::Mistake,
+        _ => Grade::Blunder,
+    };
+    Assessment::Verified { grade, loss_bp }
+}
+
+fn sample(run: &Run) -> WhiteSample {
+    let white = run.evidence.white_to_move;
+    let pv = &run.evidence.iteration.lines[0];
+    let sign = if white { 1 } else { -1 };
+    WhiteSample {
+        score: match pv.score {
+            Score::Centipawns(cp) => Score::Centipawns(sign * cp),
+            Score::Mate(m) => Score::Mate(sign * m),
+        },
+        expectation_bp: pv.wdl.map(|wdl| {
+            let bp = wdl.expectation_basis_points();
+            if white { bp } else { 10_000 - bp }
+        }),
+    }
+}
+
+fn find(lines: &[Variation], played: &str) -> Option<usize> {
+    lines.iter().position(|pv| pv.moves[0] == played)
+}
+
+/// Pass an unrestricted pre-move request. Queue validation guarantees
+/// nonempty exact lines, legal continuations and candidate membership.
+pub async fn review(
+    queue: &Queue,
+    priority: Priority,
+    mut request: Request,
+    played: &str,
+    cancel: &CancellationToken,
+) -> Result<Review, Error> {
+    if !queue.is_pinned() {
+        return Err(Error::Executable);
+    }
+    if !request.candidates.is_empty() {
+        return Err(Error::Candidates);
+    }
+    if request.line.is_terminal() {
+        return Err(Error::Terminal);
+    }
+    let forced = request.line.current().legal_moves().len() == 1;
+    let mut child = request.line.clone();
+    let played = child.play_uci(played).map_err(|_| Error::Candidates)?.uci;
+    let root = queue.submit(priority, request.clone(), cancel).await?;
+    let lines = &root.evidence.iteration.lines;
+    let (constrained, played_index) = match find(lines, &played) {
+        Some(index) => (None, index),
+        None => {
+            let mut candidate = request.clone();
+            candidate.candidates.push(played);
+            (Some(queue.submit(priority, candidate, cancel).await?), 0)
+        }
+    };
+    let source = constrained.as_ref().unwrap_or(&root);
+    let pv = &source.evidence.iteration.lines[played_index];
+    let assessment = classify(
+        lines[0].wdl,
+        pv.wdl,
+        constrained.is_none() && played_index == 0,
+    );
+    let resulting = if child.is_terminal() {
+        None
+    } else {
+        request.line = child;
+        Some(queue.submit(priority, request, cancel).await?)
+    };
+    Ok(Review {
+        before: sample(&root),
+        after: resulting.as_ref().map(sample),
+        root,
+        constrained,
+        played_index,
+        resulting,
+        forced,
+        assessment,
+    })
+}

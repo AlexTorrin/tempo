@@ -97,6 +97,7 @@ struct Ticket {
 
 #[derive(Clone)]
 pub struct Queue {
+    pinned: bool,
     interactive: mpsc::Sender<Ticket>,
     background: mpsc::Sender<Ticket>,
     threads: u32,
@@ -104,6 +105,11 @@ pub struct Queue {
 }
 
 impl Queue {
+    /// Multi-search comparisons require a stable installation across tickets.
+    pub fn is_pinned(&self) -> bool {
+        self.pinned
+    }
+
     /// Pin the trusted selection until the user explicitly replaces it.
     pub async fn pinned(
         installation: Installation,
@@ -143,8 +149,10 @@ impl Queue {
         }
         let (interactive, foreground) = mpsc::channel(16);
         let (background, backlog) = mpsc::channel(16);
+        let pinned = pin.is_some();
         tokio::spawn(dispatch((installation, pin), cache, foreground, backlog));
         Ok(Self {
+            pinned,
             interactive,
             background,
             threads,

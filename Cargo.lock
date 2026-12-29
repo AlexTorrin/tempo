@@ -6,6 +6,7 @@ version = 4
 name = "adapters"
 version = "0.1.0"
 dependencies = [
+ "analysis",
  "chess-core",
  "engine",
  "game-library",
@@ -58,6 +59,14 @@ name = "allocator-api2"
 version = "0.2.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
+
+[[package]]
+name = "analysis"
+version = "0.1.0"
+dependencies = [
+ "chess-core",
+ "engine",
+]
 
 [[package]]
 name = "anyhow"
