@@ -12,6 +12,14 @@ test("Chessground click, keyboard branch/undo, flip and restart restoration", as
   const surface = board.locator("cg-board");
   const box = await surface.boundingBox();
   if (!box) throw new Error("Missing Chessground surface");
+  // An illegal drop must return the pawn to e2 without dispatching a move.
+  await surface.dragTo(surface, {
+    sourcePosition: { x: (box.width * 4.5) / 8, y: (box.height * 6.5) / 8 },
+    targetPosition: { x: (box.width * 4.5) / 8, y: (box.height * 3.5) / 8 },
+  });
+  await expect(board.locator("piece.dragging")).toHaveCount(0);
+  await expect(board.getByLabel("Текущий путь ходов")).toHaveValue("s:1");
+  await expect(board.getByRole("alert")).toHaveCount(0);
   // White e2 -> e4 via the real Chessground mouse handler.
   await surface.click({
     position: { x: (box.width * 4.5) / 8, y: (box.height * 6.5) / 8 },

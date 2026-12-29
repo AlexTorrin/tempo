@@ -2,17 +2,17 @@
 
 ## Chessground
 
-- Package: `chessground`, exactly `9.2.1`, pinned with integrity in pnpm-lock.yaml.
+- Package: `@lichess-org/chessground`, exactly `10.5.0`, pinned with integrity in pnpm-lock.yaml.
 - Upstream: https://github.com/lichess-org/chessground
-- Author attribution: Thibault Duplessis and Chessground contributors.
+- Author attribution: Lichess Team, Thibault Duplessis and contributors.
 - License: **GPL-3.0-or-later**, explicitly approved by the owner for this
   version; see ADR 0009. The package README warns that combined-work source
   distribution obligations apply.
-- Full license: `node_modules/chessground/LICENSE`. The npm archive also
+- Full license: `node_modules/@lichess-org/chessground/LICENSE`. The npm archive also
   includes `src/*.ts`. The Vite build emits
   `third-party/chessground-LICENSE.txt` and `third-party/chessground-NOTICE.txt`
   alongside bundled assets. No upstream piece artwork is used.
-- Registry risk: the package name is marked unsupported. Re-review before
+- This replaces the deprecated unscoped `chessground` package. Re-review before
   upgrading or replacing it; this approval does not cover another package.
 
 Before any release, resolve the project's compatible distribution license,

@@ -55,7 +55,18 @@ server-side; ENGINE_ANALYSIS and CHESS_KNOWLEDGE prohibit unsupported claims.
 Regression coverage includes positive navigation, invalid/stale/cross-source
 actions, promotion/en-passant/castling, rollback/retry, migration and restart.
 
-## Dependency approval
+## Current dependency approval
+
+The owner approved replacing the deprecated package with
+`@lichess-org/chessground` **10.5.0** after reviewing the unchanged
+GPL-3.0-or-later license and upstream repository. This supersedes the
+original pin below. Vite checks the scoped name, exact version and license
+and emits the package license and attribution. The board uses the same
+factory, legal destination map and base CSS. The workspace protocol, data
+ownership, release obligations and requirement to review future upgrades
+remain unchanged.
+
+## Original approval (superseded)
 
 The owner explicitly approved **chessground 9.2.1 / GPL-3.0-or-later** in this
 continuation after being informed of source-distribution obligations. Pin

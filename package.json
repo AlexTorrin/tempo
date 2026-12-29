@@ -13,8 +13,8 @@
     "stories": "storybook build --disable-telemetry --quiet"
   },
   "dependencies": {
+    "@lichess-org/chessground": "10.5.0",
     "@tauri-apps/api": "^2.13.0",
-    "chessground": "9.2.1",
     "lucide-react": "1.96.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

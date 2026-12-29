@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
-import { Chessground } from "chessground";
+import { Chessground } from "@lichess-org/chessground";
 import type { WorkspaceView } from "../../shared/ipc";
 import { text } from "../../shared/i18n";
-import "chessground/assets/chessground.base.css";
+import "@lichess-org/chessground/assets/chessground.base.css";
 import "./board.css";
 
 type Config = NonNullable<Parameters<typeof Chessground>[1]>;

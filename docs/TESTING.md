@@ -87,7 +87,8 @@ reject e2e5, add c4, flip, restart and verify the exact restored FEN/orientation
 Storybook `Library/Board` covers light/dark, narrow, loading, illegal, conflict
 and unavailable states. The build emits Chessground's full license and notice;
 compare `apps/desktop/dist/third-party/chessground-LICENSE.txt` with
-`node_modules/chessground/LICENSE`. See THIRD_PARTY.md and ADR 0009.
+`node_modules/@lichess-org/chessground/LICENSE`. The notice must identify
+`@lichess-org/chessground 10.5.0`. See THIRD_PARTY.md and ADR 0009.
 
 ### Suite coverage
 - Replay PGN including branches, underpromotion, en passant, both castlings, repetition and illegal tokens. Property-test replay/undo and SAN round trips.
