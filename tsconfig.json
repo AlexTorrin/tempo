@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "paths": { "@/*": ["./apps/desktop/src/*"] },
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "noEmit": true,
+    "types": ["vite/client", "node"]
+  },
+  "include": [
+    "apps/desktop/src",
+    "apps/desktop/tests",
+    "*.ts",
+    ".storybook/*.ts",
+    "stories"
+  ]
+}

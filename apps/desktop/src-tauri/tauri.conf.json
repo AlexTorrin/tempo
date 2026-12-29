@@ -1,0 +1,33 @@
+{
+  "productName": "Tempo",
+  "identifier": "app.tempo.chess",
+  "build": {
+    "beforeDevCommand": "cd ../.. && pnpm dev",
+    "beforeBuildCommand": "cd ../.. && pnpm build",
+    "devUrl": "http://127.0.0.1:1420",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Tempo",
+        "width": 1080,
+        "height": 720,
+        "minWidth": 360,
+        "minHeight": 360,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "desktop-info",
+          "windows": ["main"],
+          "permissions": ["allow-get-app-info"]
+        }
+      ],
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'"
+    }
+  },
+  "bundle": { "active": false }
+}

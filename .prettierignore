@@ -1,0 +1,2 @@
+# Desktop owns ts-rs formatting; remove when the exporter emits Prettier output.
+apps/desktop/src/shared/ipc/generated.ts

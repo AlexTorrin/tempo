@@ -1,0 +1,76 @@
+# Delivery queue
+
+Each ID depends on the previous ID by default. Acceptance includes AGENTS.md gates. Split large IDs into documented incremental slices before coding. Preserve the parent acceptance criteria.
+
+## 00A · Linux foundation
+Build Linux shell, generated get_app_info IPC and initial just check per BOOTSTRAP. Settings displays real platform/version. Simulated IPC failure is recoverable.
+
+## 00B · Engineering gates
+Complete TESTING gates, architecture matrix, Storybook, hooks and private GitHub Actions. Show a prohibited dependency fails and a clean checkout passes.
+
+Verification increments within 00B:
+1. Enforce Rust and TypeScript edges, including negative rename and alias fixtures.
+2. Exercise Rust properties, browser recovery, Storybook themes and native desktop metadata.
+3. Compose local gates, hooks and private CI; verify an isolated clone and report advisory freshness.
+
+## 01A · Local games
+Implement chess-core and SQLite migration. Import PGN/FEN and manual games. Preserve raw text. Duplicate, illegal and branched input follow DATABASE.
+
+Planned verification slices (parent acceptance remains unchanged):
+1. Establish chess-core with validated FEN, legal SAN/UCI moves, immutable snapshots and undo. Cover special moves, illegal input and SAN/replay properties.
+2. Parse bounded PGN with branches, preserve source text and retain valid neighboring games with game/ply diagnostics.
+3. Add game-library ports and a SQLite adapter with transactional migrations, immutable imports, offline deduplication and collision handling.
+4. Wire generated IPC and localized FEN/PGN/manual import UI; exercise durable imports and recoverable failures through the desktop bridge.
+
+Slice 1 prerequisite resolved: the owner approved shakmaty's GPL-3.0-or-later license. ADR 0004 records the version-specific cargo-deny exception and distribution follow-up.
+
+## 01B · Library workspace
+Search, filter, collect, open and export games. Navigate Chessground by mouse and keyboard, branch, flip, undo and restore after restart. Demonstrate backup restore.
+
+## 02A · Stockfish
+Supervise UCI, select binary, manage budgets and cached runs. Preempt background jobs. An engine crash preserves the game and shows retry.
+
+## 02B · Move review
+Implement ENGINE_ANALYSIS grading, graph, per-side coverage and jump to critical moments. Re-evaluate one node without deleting the prior run. No score for unverified moves.
+
+## 03A · Online import
+Implement per-account adapters and manual refresh for both platforms. Fixture with two accounts on one host and shared game imports once with both perspectives.
+
+## 03B · Background sync
+Schedule resumable sync and automatic analysis. Offline toggle stops network. Interrupted archive resumes without duplicates or cursor loss.
+
+## 04A · Model adapters
+Connect LM Studio and OpenAI with separate model selection, secret storage, capability probe and budgets. Broken native calls fall back locally. No implicit paid requests.
+
+## 04B · Interactive agent
+Implement typed plugin registry and Rust loop. Ask for last rapid loss, open it, annotate a verified line, play and restore. Reject stale events. Render tool activity and cancellation.
+
+## 05A · Knowledge
+Compute before/after feature sets and verified tactical witnesses from CHESS_KNOWLEDGE. Test pinned defenders and special moves. Geometric attack alone never implies material gain.
+
+## 05B · Position Diff
+Render localized comparison cards with evidence highlights and optional second board. Explain played vs best continuation. Unsupported statements trigger fallback. Restore main cursor.
+
+## 06A · Persistent coach
+Implement four memory scopes, session branches, FTS5, persona editor and reset. Restore selected game, move and conversation. Forget a derived claim with dependent summaries.
+
+## 06B · MVP lesson
+Deliver full PRODUCT lesson in Russian. Wait for a move, allow another sound line, explain, save takeaway and resume offline. Run the entire quality suite and record a Linux walkthrough.
+
+## 07 · Personal practice
+Generate drills from verified personal mistakes. Add defense, conversion and opening drills, play-out against engine and FSRS scheduling. Persist due dates and prevent duplicate attempts.
+
+## 08A · Human choices
+Configure Maia runtime, rating buckets and resource limits. Label probabilities separately. Missing weights leave Stockfish available.
+
+## 08B · Performance
+Implement cohort pipeline and held-out report per ENGINE_ANALYSIS. Publish intervals only when supported. Show independent account histories, phases and uncertainty.
+
+## 09 · Proactive coach
+Ship repertoire tree, plan, dashboard, weekly review, opt-in schedules and resource controls. Evidence links reopen exact games. Dismissed suggestions stay dismissed.
+
+## 10 · Android companion
+Pair to desktop, cache selected lessons, practice offline and reconcile once. Verify revocation and concurrent note conflicts. No required cloud account.
+
+## 11 · Voice
+Optional local STT/TTS, push-to-talk, cancellation and synchronized board playback. Text lesson works with audio disabled.
