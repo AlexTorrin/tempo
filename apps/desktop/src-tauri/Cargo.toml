@@ -14,6 +14,7 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
+analysis = { path = "../../../crates/analysis", version = "0.1.0" }
 engine = { path = "../../../crates/engine", version = "0.1.0" }
 adapters = { path = "../../../crates/adapters", version = "0.1.0" }
 game-library = { path = "../../../crates/game-library", version = "0.1.0" }

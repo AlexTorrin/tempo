@@ -6,6 +6,7 @@ mod analysis;
 use analysis::{EngineInput, EngineReply, Service};
 mod board;
 mod library;
+mod review;
 
 async fn database<'a>(
     app: &tauri::AppHandle,
@@ -81,6 +82,12 @@ macro_rules! commands {
                 format!("export {}", analysis::EngineResult::decl(&config)),
                 analysis::EngineLine::decl(&config),
                 analysis::EngineScore::decl(&config),
+                format!("export {}", review::ReviewPass::decl(&config)),
+                format!("export {}", review::MoveReport::decl(&config)),
+                review::MoveRow::decl(&config),
+                review::Decision::decl(&config),
+                review::Point::decl(&config),
+                review::Rating::decl(&config),
                 format!("export {}", <$result>::decl(&config)),
                 format!("export {}", library::InputKind::decl(&config)),
                 format!("export {}", library::Source::decl(&config)),

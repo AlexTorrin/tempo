@@ -11,6 +11,8 @@ import {
 export type { AppInfo, Source, LibraryAction };
 export type {
   EngineResult,
+  MoveReport,
+  ReviewPass,
   InputKind,
   LibraryReply,
   SearchInput,

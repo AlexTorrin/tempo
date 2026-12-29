@@ -1,6 +1,25 @@
 import { expect, test } from "@playwright/test";
 import { installWorkspaceBridge } from "./fixtures/workspace";
 
+test("keyboard jumps after a chart sample and before a critical move", async ({
+  page,
+}) => {
+  await page.addInitScript(installWorkspaceBridge);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  await page.getByText("Открыть #1").press("Enter");
+  const load = page.getByText("Загрузить сохранённый разбор");
+  await load.press("Enter");
+  const chart = page.getByRole("group", { name: /Ожидание движка/ });
+  await expect(chart.locator("circle")).toHaveCount(2);
+  await chart.getByRole("button", { name: /e2e4.*55%.*43%/ }).press("Enter");
+  const path = page.getByLabel("Текущий путь ходов");
+  await expect(path).toHaveValue("s:2");
+  await load.press("Enter");
+  await page.getByRole("button", { name: /e2e4 · Ошибка/ }).press("Enter");
+  await expect(path).toHaveValue("s:1");
+});
+
 test("Chessground click, keyboard branch/undo, flip and restart restoration", async ({
   page,
 }) => {

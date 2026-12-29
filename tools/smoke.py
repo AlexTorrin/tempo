@@ -117,15 +117,24 @@ echo 'id name Stockfish smoke'
 echo 'option name Hash type spin default 16 min 1 max 64'
 echo 'option name Threads type spin default 1 min 1 max 4'
 echo 'option name MultiPV type spin default 1 min 1 max 3'
+echo 'option name UCI_ShowWDL type check default false'
 echo uciok
 while read -r line; do
  case "$line" in
     isready) echo readyok ;;
-    position*) echo "$line" > position ;;
-    'go nodes 20000')
+    position*) position=$line; echo "$line" > position ;;
+    'go nodes 20000'*)
         test -f retry || exit 1
-        echo 'info depth 3 multipv 1 score cp -10 nodes 99 pv e7e5'
-        echo 'bestmove e7e5' ;;
+        wdl='200 600 200'
+        case "$position $line" in
+            *'moves c2c4 '*) move=e7e5 ;;
+            *'moves e2e4 e7e5 '*) move=g1f3 ;;
+            *'moves e2e4 '*'searchmoves e7e5') move=e7e5; wdl='0 400 600' ;;
+            *'moves e2e4 '*) move=c7c5 ;;
+            *) move=e2e4 ;;
+        esac
+        echo "info depth 3 multipv 1 score cp -10 wdl $wdl nodes 99 pv $move"
+        echo "bestmove $move" ;;
     quit) exit 0 ;;
  esac
 done
@@ -151,6 +160,12 @@ done
     click(app, "Анализировать позицию")
     wait_for(app, named("Из кэша"))
     assert len((directory / "starts").read_text().splitlines()) == 3
+    click(app, "Быстрый разбор")
+    wait_for(app, named("Проверено ходов: Белые 1/1 · Чёрные 1/1"))
+    wait_for(app, named("2 · Чёрные · e7e5 · Зевок"))
+    click(app, "Пересчитать 2 · e7e5")
+    wait_for(app, named("Stockfish #6"))
+    print("Native review: source e4 e5 from c4, Black blunder, fresh root #6")
     executable.write_text("changed")
     click(app, "Анализировать позицию")
     wait_for(app, named("снова выберите Stockfish"))
@@ -235,6 +250,11 @@ with tempfile.TemporaryDirectory() as profile:
             wait_for(process, named("Чёрные снизу"))
             wait_for(process, named("rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1"))
             print("Native board: restored c4 hypothesis and black orientation")
+            click(process, "Загрузить сохранённый разбор")
+            wait_for(process, named("Stockfish #6"))
+            click(process, "2 · Чёрные · e7e5 · Зевок")
+            wait_for(process, named("4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"))
+            print("Native review: restored evidence, jumped to the position before e5")
             click(process, "Убрать из коллекции «Training» · #1")
             wait_for(process, named("Запись убрана из коллекции"))
             print("Native collection: restored Training and removed game #1")

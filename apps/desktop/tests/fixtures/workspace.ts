@@ -163,6 +163,37 @@ export function installWorkspaceBridge() {
           };
         },
       ) {
+        if (command === "stockfish")
+          return Promise.resolve({
+            ...input,
+            result: {
+              Report: {
+                classifier: "tempo-wdl-v1",
+                white: [1, 1],
+                black: [0, 0],
+                plies: [
+                  {
+                    before: "s:1",
+                    node: "s:2",
+                    white: true,
+                    uci: "e2e4",
+                    decision: {
+                      Verified: {
+                        grade: "Mistake",
+                        loss_bp: 1200,
+                        best: "d2d4",
+                        forced: false,
+                        run: "18",
+                        budget: "20000",
+                        start: { score: { Cp: 20 }, expectation_bp: 5500 },
+                        end: { score: { Cp: -42 }, expectation_bp: 4300 },
+                      },
+                    },
+                  },
+                ],
+              } satisfies import("../../src/shared/ipc").MoveReport,
+            },
+          });
         if (command !== "local_library") throw new Error("Unexpected command");
         const notice = input.board ? update(input.board) : "Ready";
         return Promise.resolve({

@@ -41,6 +41,70 @@ function engineReply(args: unknown, result: unknown) {
   return Promise.resolve({ ...input, result });
 }
 
+test("partial review withholds scores, retries refresh and ignores a late report", async () => {
+  const user = userEvent.setup();
+  const report = {
+    Report: {
+      classifier: "tempo-wdl-v1",
+      white: [0, 1],
+      black: [0, 1],
+      plies: [
+        {
+          before: "s:1",
+          node: "s:2",
+          white: true,
+          uci: "e2e4",
+          decision: "Uncertain",
+        },
+        {
+          before: "s:2",
+          node: "s:4",
+          white: false,
+          uci: "e7e5",
+          decision: "Unavailable",
+        },
+      ],
+    },
+  };
+  let finish: () => void = () => {
+    throw new Error("Missing request");
+  };
+  vi.mocked(invoke)
+    .mockImplementationOnce((_command, args) => Promise.resolve(reply(args)))
+    .mockImplementationOnce((_command, args) => engineReply(args, "Selected"))
+    .mockImplementationOnce((_command, args) => engineReply(args, report))
+    .mockRejectedValueOnce(new Error("lost"))
+    .mockImplementationOnce(
+      (_command, args) =>
+        new Promise((resolve) => {
+          finish = () => resolve(engineReply(args, report));
+        }),
+    )
+    .mockImplementationOnce((_command, args) =>
+      Promise.resolve(reply(args, { ...rootView, revision: "2", record: "7" })),
+    )
+    .mockImplementationOnce((_command, args) => engineReply(args, "Cancelled"));
+  render(<App />);
+  await user.click(await screen.findByText("Выбрать Stockfish"));
+  await user.click(screen.getByText("Быстрый разбор"));
+  await screen.findByText("Спорная оценка");
+  screen.getByText(/Нет сопоставимых данных/);
+  expect(document.querySelector(".review-chart circle")).toBeNull();
+  const refresh = screen.getByText("Пересчитать 2 · e7e5");
+  await user.click(refresh);
+  await screen.findByRole("alert");
+  await user.click(refresh);
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: { action: { Analyze: { pass: { Refresh: { node: "s:4" } } } } },
+  });
+  await user.click(screen.getByText("Перевернуть доску"));
+  await act(async () => {
+    finish();
+    await Promise.resolve();
+  });
+  expect(screen.queryByText("Спорная оценка")).toBeNull();
+});
+
 test("board navigation cancels the exact search and ignores late replies", async () => {
   const user = userEvent.setup();
   let finish: () => void = () => {

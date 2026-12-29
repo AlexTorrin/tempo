@@ -251,7 +251,14 @@ export function Board({ state, pending, unavailable, act, refresh }: Model) {
         <Source view={view} act={act} />
       </fieldset>
       {view.comments && <p className="source-comments">{view.comments}</p>}
-      <Analysis revision={view.revision} disabled={disabled} />
+      <Analysis
+        revision={view.revision}
+        disabled={disabled}
+        jump={(node) => {
+          act({ Select: { node } });
+          workspace.current?.focus();
+        }}
+      />
     </section>
   );
 }

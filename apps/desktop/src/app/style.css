@@ -270,6 +270,40 @@ p {
   gap: 8px;
   margin-top: 12px;
 }
+.engine fieldset {
+  min-width: 0;
+  margin-top: 16px;
+}
+.review-chart {
+  display: flex;
+  padding: 8px;
+  overflow: auto;
+}
+.review-chart button {
+  flex: 0 0 40px;
+  padding: 4px;
+}
+.review-chart svg {
+  display: block;
+  width: 32px;
+  fill: currentColor;
+}
+.review-list {
+  list-style: none;
+  padding: 0;
+  max-height: 400px;
+  overflow: auto;
+}
+.review-list li {
+  padding: 8px;
+  border-top: 1px solid var(--border);
+}
+[data-grade="Best"] {
+  color: var(--grade-best);
+}
+[data-grade="Blunder"] {
+  color: var(--grade-blunder);
+}
 .position-fen,
 .source-comments {
   overflow-wrap: anywhere;

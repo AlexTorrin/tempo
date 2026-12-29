@@ -199,6 +199,22 @@ database. `cargo test --locked -p adapters --test review` also verifies
 restore, partial completion, uncertainty, missing WDL, invalid evidence
 links, failed refresh and changed builds.
 
+### 02B.4 desktop review
+
+Import `1.e4 (1.d4) f6 *`, open the game and load its saved review.
+Expect two pending moves. Select a trusted Stockfish 17.1 as in 02A.4,
+then run Quick with 20,000 nodes. Check coverage 1/1 for each side and
+compare the White chart pairs with the text scores. Increase Nodes to
+30,000, run Deep, then re-evaluate f6. The root ID changes on refresh.
+Restart and load the saved review without selecting an engine.
+
+Press Enter on the critical f6 button: the board should show the position
+after e4. Reload the report and activate the second chart button: it should
+show the position after f6. The native smoke uses a scripted UCI process
+and checks a fresh ID, restore and a pre-move jump from a hypothesis.
+Playwright checks both jumps at 360 px; Vitest checks missing WDL,
+uncertainty, failed refresh, retry and late responses.
+
 ### Suite coverage
 - Replay PGN including branches, underpromotion, en passant, both castlings, repetition and illegal tokens. Property-test replay/undo and SAN round trips.
 - Fake UCI transcript handles black-to-move scores, mate, missing MultiPV, stale bestmove and timeout. Real local engine smoke checks legality, no brittle exact score.

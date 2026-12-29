@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { text } from "../../shared/i18n";
-import { stockfish, type EngineResult } from "../../shared/ipc";
+import {
+  stockfish,
+  type EngineResult,
+  type MoveReport,
+  type ReviewPass,
+} from "../../shared/ipc";
+import { Review } from "./Review";
 
 const notices = {
   Selected: text.engineSelected,
@@ -17,6 +23,7 @@ function Evidence({ result }: { result: EngineResult }) {
     return (
       <p role={result === "Failed" ? "alert" : "status"}>{notices[result]}</p>
     );
+  if ("Report" in result) return null;
   const run = result.Complete;
   return (
     <div role="status">
@@ -57,14 +64,16 @@ function cancel(revision: string, target: string) {
 }
 
 interface Props {
+  jump: (node: string) => void;
   revision: string;
   disabled: boolean;
 }
-export function Analysis({ revision, disabled }: Props) {
+export function Analysis({ revision, disabled, jump }: Props) {
   const [selection, setSelection] = useState("");
   return (
     <Panel
       key={revision}
+      jump={jump}
       revision={revision}
       disabled={disabled}
       selection={selection}
@@ -74,13 +83,17 @@ export function Analysis({ revision, disabled }: Props) {
 }
 
 function Panel({
+  jump,
   revision,
   disabled,
   selection,
   select,
 }: Props & { selection: string; select: (id: string) => void }) {
   const [result, setResult] = useState<EngineResult | null>(null);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<"search" | "other" | null>(null);
+  const [report, setReport] = useState<MoveReport | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
   const running = useRef("");
   useEffect(
     () => () => {
@@ -90,23 +103,41 @@ function Panel({
     [revision],
   );
 
-  async function submit(data?: FormData) {
+  function run(pass: ReviewPass | null) {
+    if (selection && form.current?.reportValidity())
+      void submit(new FormData(form.current), pass);
+  }
+
+  function actionFor(
+    data: FormData | "Report" | undefined,
+    pass: ReviewPass | null,
+  ) {
+    if (data === "Report") return data;
+    if (!data)
+      return { Select: { english: document.documentElement.lang === "en" } };
+    return {
+      Analyze: {
+        pass,
+        selection,
+        threads: Number(data.get("threads")),
+        hash: Number(data.get("hash")),
+        nodes: Number(data.get("nodes")),
+        multipv: Number(data.get("multipv")),
+      },
+    };
+  }
+
+  async function submit(
+    data?: FormData | "Report",
+    pass: ReviewPass | null = null,
+  ) {
     if (pending || disabled) return;
-    setPending(true);
+    setPending(data instanceof FormData ? "search" : "other");
+    setReviewing(data === "Report" || pass !== null);
     setResult(null);
     const request = crypto.randomUUID();
     running.current = request;
-    const action = data
-      ? {
-          Analyze: {
-            selection,
-            threads: Number(data.get("threads")),
-            hash: Number(data.get("hash")),
-            nodes: Number(data.get("nodes")),
-            multipv: Number(data.get("multipv")),
-          },
-        }
-      : { Select: { english: document.documentElement.lang === "en" } };
+    const action = actionFor(data, pass);
     const reply = await stockfish(revision, request, action).catch(
       () => "Failed" as const,
     );
@@ -114,19 +145,21 @@ function Panel({
     running.current = "";
     if (reply === "Selected") select(request);
     if (reply === "Reselect") select("");
-    setResult(reply);
-    setPending(false);
+    if (typeof reply === "object" && "Report" in reply) setReport(reply.Report);
+    else setResult(reply);
+    setPending(null);
   }
   return (
     <form
+      ref={form}
       className="engine"
       onSubmit={(event) => {
         event.preventDefault();
-        if (selection) void submit(new FormData(event.currentTarget));
+        run(null);
       }}
       onChange={() => setResult(null)}
     >
-      <fieldset disabled={disabled || pending}>
+      <fieldset disabled={disabled || pending !== null}>
         <legend>Stockfish</legend>
         <button type="button" onClick={() => void submit()}>
           {text.selectEngine}
@@ -149,23 +182,44 @@ function Panel({
               ))}
             </div>
             <button type="submit">
-              {result === "Failed" ? text.again : text.analyze}
+              {result === "Failed" && !reviewing ? text.again : text.analyze}
             </button>
           </>
         )}
       </fieldset>
-      {pending && (
-        <>
-          <p role="status">{text.loading}</p>
-          <button
-            type="button"
-            onClick={() => cancel(revision, running.current)}
-          >
-            {text.stopEngine}
-          </button>
-        </>
+      {pending && <p role="status">{text.loading}</p>}
+      {pending === "search" && (
+        <button type="button" onClick={() => cancel(revision, running.current)}>
+          {text.stopEngine}
+        </button>
       )}
       {result && <Evidence result={result} />}
+      <fieldset disabled={disabled || pending !== null}>
+        <legend>{text.review}</legend>
+        <p>{text.reviewHelp}</p>
+        <div className="formats">
+          <button type="button" onClick={() => void submit("Report")}>
+            {text.loadReview}
+          </button>
+          {selection && (
+            <>
+              <button type="button" onClick={() => run("Quick")}>
+                {text.quick}
+              </button>
+              <button type="button" onClick={() => run("Deep")}>
+                {text.deep}
+              </button>
+            </>
+          )}
+        </div>
+        {report && (
+          <Review
+            report={report}
+            jump={jump}
+            refresh={selection ? (node) => run({ Refresh: { node } }) : null}
+          />
+        )}
+      </fieldset>
     </form>
   );
 }

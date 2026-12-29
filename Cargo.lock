@@ -701,6 +701,7 @@ name = "desktop"
 version = "0.1.0"
 dependencies = [
  "adapters",
+ "analysis",
  "engine",
  "game-library",
  "gtk",

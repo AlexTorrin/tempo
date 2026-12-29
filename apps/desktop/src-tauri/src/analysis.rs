@@ -1,3 +1,4 @@
+use crate::review::{MoveReport, ReviewPass};
 use adapters::Library;
 use engine::{CancellationToken, Error, Installation, Priority, Queue, Request, Score, Settings};
 use game_library::{BoardView, WorkspaceStore};
@@ -30,6 +31,7 @@ pub struct EngineInput {
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub enum EngineAction {
+    Report,
     Select {
         english: bool,
     },
@@ -37,6 +39,7 @@ pub enum EngineAction {
         target: String,
     },
     Analyze {
+        pass: Option<ReviewPass>,
         selection: String,
         nodes: u32,
         threads: u32,
@@ -55,6 +58,7 @@ pub struct EngineReply {
 
 #[derive(Serialize, TS)]
 pub enum EngineResult {
+    Report(MoveReport),
     Selected,
     Cancelled,
     Busy,
@@ -85,6 +89,15 @@ pub enum EngineScore {
     Mate(i32),
 }
 
+impl From<Score> for EngineScore {
+    fn from(score: Score) -> Self {
+        match score {
+            Score::Centipawns(cp) => Self::Cp(cp),
+            Score::Mate(moves) => Self::Mate(moves),
+        }
+    }
+}
+
 impl From<Error> for EngineResult {
     fn from(error: Error) -> Self {
         match error {
@@ -111,10 +124,7 @@ impl From<engine::Run> for EngineResult {
                 .into_iter()
                 .map(|line| EngineLine {
                     moves: line.moves,
-                    score: match line.score {
-                        Score::Centipawns(cp) => EngineScore::Cp(cp),
-                        Score::Mate(moves) => EngineScore::Mate(moves),
-                    },
+                    score: line.score.into(),
                 })
                 .collect(),
         }
@@ -146,8 +156,13 @@ impl Service {
             }
             return Ok(EngineResult::Cancelled);
         }
+        if matches!(input.action, EngineAction::Report) {
+            let view = snapshot(db, &input.revision).await?;
+            return report(db, &input.revision, view.record).await;
+        }
         let mut selected = self.selected.try_lock().map_err(|_| EngineResult::Busy)?;
         let EngineAction::Analyze {
+            pass,
             selection,
             nodes,
             threads,
@@ -189,7 +204,15 @@ impl Service {
         let token = CancellationToken::new();
         *self.active.lock().await =
             Some((input.session.clone(), input.request.clone(), token.clone()));
-        let result = analyze(db, &input.revision, &installed.queue, job, &token).await;
+        let result = analyze(
+            db,
+            &input.revision,
+            &installed.queue,
+            job,
+            &token,
+            pass.as_ref(),
+        )
+        .await;
         *self.active.lock().await = None;
         result
     }
@@ -220,14 +243,33 @@ impl Service {
     }
 }
 
+async fn report(db: &Library, revision: &str, record: i64) -> Result<EngineResult, EngineResult> {
+    let report = db.review_report(record).await?;
+    snapshot(db, revision).await?;
+    Ok(EngineResult::Report(report.into()))
+}
+
 async fn analyze(
     db: &Library,
     revision: &str,
     queue: &Queue,
     mut job: Request,
     token: &CancellationToken,
+    pass: Option<&ReviewPass>,
 ) -> Result<EngineResult, EngineResult> {
     let view = snapshot(db, revision).await?;
+    if let Some(pass) = pass {
+        db.review_pass(
+            view.record,
+            queue,
+            pass.resolve()?,
+            job.settings,
+            job.nodes,
+            token,
+        )
+        .await?;
+        return report(db, revision, view.record).await;
+    }
     job.line = view.replay().ok_or(EngineResult::Failed)?;
     let result = queue.submit(Priority::Interactive, job, token).await;
     snapshot(db, revision).await?;
@@ -325,6 +367,20 @@ mod tests {
         view.path[2].san = Some("e5".into());
         assert!(view.replay().is_none());
         let service = Service::default();
+        let report = super::report(&db, "3", view.record).await.ok().unwrap();
+        let wire = serde_json::to_value(report).unwrap();
+        assert_eq!(wire["Report"]["white"], json!([0, 1]));
+        assert_eq!(wire["Report"]["plies"][1]["uci"], "e7e5");
+        assert_eq!(wire["Report"]["plies"][1]["decision"], "Pending");
+        assert!(matches!(
+            super::report(&db, "2", view.record).await,
+            Err(EngineResult::Stale)
+        ));
+        assert!(
+            ReviewPass::Refresh { node: "h:1".into() }
+                .resolve()
+                .is_err()
+        );
         let input = EngineInput {
             session: "local".into(),
             request: "choose".into(),
