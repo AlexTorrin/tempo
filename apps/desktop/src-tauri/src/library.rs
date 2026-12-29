@@ -1,5 +1,8 @@
+use crate::board::{WorkspaceInput, WorkspaceReply};
 use adapters::Library;
-use game_library::{BatchError, Decision, Format, Import, KindFilter, Problem, Saved, Search};
+use game_library::{
+    BatchError, Decision, Format, Import, KindFilter, Problem, Saved, Search, WorkspaceStore,
+};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -26,6 +29,7 @@ pub struct LibraryRequest {
     revision: String,
     source: Option<Source>,
     query: Option<SearchInput>,
+    board: Option<WorkspaceInput>,
 }
 
 #[derive(Deserialize, TS)]
@@ -118,6 +122,7 @@ pub struct LibraryReply {
     rows: Vec<Row>,
     entries: Vec<GameEntry>,
     next: Option<String>,
+    board: WorkspaceReply,
 }
 
 fn reason(problem: Problem, ply: usize) -> Outcome {
@@ -175,6 +180,14 @@ pub async fn handle(db: &Library, input: LibraryRequest) -> Result<LibraryReply,
         .map(SearchInput::validated)
         .transpose()?
         .unwrap_or_default();
+    if input.source.is_some() && input.board.is_some() {
+        return Err(());
+    }
+    let change = input
+        .board
+        .as_ref()
+        .map(WorkspaceInput::validated)
+        .transpose()?;
     let mut notice = Notice::Ready;
     let mut rows = vec![];
     match input.source.as_ref().map(prepare) {
@@ -215,6 +228,7 @@ pub async fn handle(db: &Library, input: LibraryRequest) -> Result<LibraryReply,
             })
             .collect(),
         next: page.next.map(|id| id.to_string()),
+        board: crate::board::reply(db.workspace(change).await.map_err(|_| ())?),
     })
 }
 
@@ -228,6 +242,7 @@ mod tests {
             session: "test".into(),
             revision: revision.into(),
             query: None,
+            board: None,
             source: Some(Source {
                 kind,
                 label: "test".into(),

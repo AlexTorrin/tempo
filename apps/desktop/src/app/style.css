@@ -15,6 +15,8 @@
   --destructive: #ae2e30;
   --board-light: #eee2c9;
   --board-dark: #849b79;
+  --board-piece-white: #fff;
+  --board-piece-black: #111;
   --grade-best: #177045;
   --grade-blunder: #b53725;
 }
@@ -31,6 +33,8 @@
   --destructive: #ff9696;
   --board-light: #bfb699;
   --board-dark: #577050;
+  --board-piece-white: #fff;
+  --board-piece-black: #111;
   --grade-best: #8bd5ac;
   --grade-blunder: #ff937c;
 }
@@ -223,6 +227,32 @@ p {
 .library-entries span {
   display: block;
   color: var(--muted);
+}
+.workspace {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 20px;
+}
+.workspace input,
+.workspace select {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  margin: 8px 0;
+  background: var(--background);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.position-fen,
+.source-comments {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.branch-list {
+  max-height: 240px;
+  overflow: auto;
 }
 .settings {
   background: var(--card);

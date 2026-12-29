@@ -1,0 +1,229 @@
+use adapters::Library;
+use game_library::{
+    BoardAction as A, BoardNotice as N, BoardView, Format, Import, LibraryStore, NodeRef,
+    WorkspaceStore,
+};
+use sqlx::{Connection, SqliteConnection};
+
+async fn save(db: &Library, format: Format, raw: &str) -> i64 {
+    db.save(&Import::prepare(format, "workspace fixture", raw).unwrap())
+        .await
+        .unwrap()[0]
+        .game_id
+        .unwrap()
+}
+
+async fn change(db: &Library, revision: i64, action: A) -> BoardView {
+    let reply = db.workspace(Some((revision, action))).await.unwrap();
+    assert_eq!(reply.notice, N::Ready);
+    reply.view.unwrap()
+}
+
+async fn inspect(dir: &tempfile::TempDir) -> SqliteConnection {
+    SqliteConnection::connect_with(
+        &sqlx::sqlite::SqliteConnectOptions::new().filename(dir.path().join("tempo.sqlite3")),
+    )
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn source_branches_and_hypotheses_restore_without_rewriting_imports() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Library::open(dir.path()).await.unwrap();
+    assert!(db.workspace(None).await.unwrap().view.is_none());
+    let raw = "1.e4 {<script>hostile</script>} (1.d4) e5 *";
+    let game = save(&db, Format::Pgn, raw).await;
+    let root = change(&db, 0, A::Open { game, record: None }).await;
+    assert_eq!(root.children.len(), 2);
+    assert_eq!(root.children[0].san.as_deref(), Some("e4"));
+    let d4 = change(&db, root.revision, A::Select(root.children[1].node)).await;
+    assert_eq!(d4.path.last().unwrap().san.as_deref(), Some("d4"));
+    let back = change(&db, d4.revision, A::Back).await;
+    assert_eq!(back.position.fen, root.position.fen);
+    let played = change(&db, back.revision, A::Play("c2c4".into())).await;
+    assert!(matches!(played.node, NodeRef::Hypothesis(_)));
+    let id = played.node;
+    let back = change(&db, played.revision, A::Back).await;
+    assert_eq!(back.children.len(), 3);
+    let reused = change(&db, back.revision, A::Play("c2c4".into())).await;
+    assert_eq!(reused.node, id);
+    let child = change(&db, reused.revision, A::Play("e7e5".into())).await;
+    assert_eq!(child.path.len(), 3);
+    let flipped = change(&db, child.revision, A::Flip).await;
+    assert!(flipped.black);
+    let revision = db.summary().await.unwrap().revision;
+    db.close().await;
+    let db = Library::open(dir.path()).await.unwrap();
+    let restored = db.workspace(None).await.unwrap().view.unwrap();
+    assert_eq!(restored.node, child.node);
+    assert_eq!(restored.position.fen, child.position.fen);
+    assert!(restored.black);
+    assert_eq!(db.summary().await.unwrap().revision, revision);
+    let first = change(&db, restored.revision, A::First).await;
+    let source = change(&db, first.revision, A::Forward).await;
+    assert!(matches!(source.node, NodeRef::Source(_)));
+    assert_eq!(source.comments, "<script>hostile</script>");
+    let mut conn = inspect(&dir).await;
+    let stored: Vec<u8> = sqlx::query_scalar("SELECT raw FROM imports LIMIT 1")
+        .fetch_one(&mut conn)
+        .await
+        .unwrap();
+    assert_eq!(stored, raw.as_bytes());
+    let counts: (i64, i64) =
+        sqlx::query_as("SELECT (SELECT count(*) FROM nodes),(SELECT count(*) FROM review_nodes)")
+            .fetch_one(&mut conn)
+            .await
+            .unwrap();
+    assert_eq!(counts, (4, 2));
+}
+
+#[tokio::test]
+async fn illegal_stale_and_cross_source_actions_leave_the_cursor_untouched() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Library::open(dir.path()).await.unwrap();
+    let first = "[White \"Анна\"]\n[Black \"Bob\"]\n[Date \"2026.01.01\"]\n\n1.e4 {one} e5 1-0";
+    let game = save(&db, Format::Pgn, first).await;
+    save(&db, Format::Pgn, &first.replace("one", "two")).await;
+    let root = change(&db, 0, A::Open { game, record: None }).await;
+    let second = change(
+        &db,
+        root.revision,
+        A::Open {
+            game,
+            record: root.next_source,
+        },
+    )
+    .await;
+    assert_ne!(second.record, root.record);
+    assert_eq!(second.previous_source, Some(root.record));
+    for (revision, action, expected) in [
+        (0, A::Flip, N::Conflict),
+        (second.revision, A::Play("e2e5".into()), N::Illegal),
+        (second.revision, A::Select(root.node), N::Missing),
+        (
+            second.revision,
+            A::Open {
+                game: game + 100,
+                record: Some(root.record),
+            },
+            N::Missing,
+        ),
+    ] {
+        let reply = db.workspace(Some((revision, action))).await.unwrap();
+        assert_eq!(reply.notice, expected);
+        let view = reply.view.unwrap();
+        assert_eq!(view.revision, second.revision);
+        assert_eq!(view.node, second.node);
+        assert!(!view.black);
+    }
+    let mut conn = inspect(&dir).await;
+    let NodeRef::Source(foreign) = root.node else {
+        panic!("Expected source root");
+    };
+    assert!(
+        sqlx::query("UPDATE workspace SET source_node=? WHERE record_id=?")
+            .bind(foreign)
+            .bind(second.record)
+            .execute(&mut conn)
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn special_moves_and_terminal_positions_use_chess_core_and_preserve_full_fen() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Library::open(dir.path()).await.unwrap();
+    let mut revision = 0;
+    for (fen, uci, san) in [
+        ("7k/4P3/8/8/8/8/8/7K w - - 0 1", "e7e8n", "e8=N"),
+        ("7k/8/8/3pP3/8/8/8/7K w - d6 0 2", "e5d6", "exd6"),
+        ("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "e1g1", "O-O"),
+    ] {
+        let game = save(&db, Format::Fen, fen).await;
+        let root = change(&db, revision, A::Open { game, record: None }).await;
+        assert!(root.position.legal.iter().any(|m| m.uci == uci));
+        let after = change(&db, root.revision, A::Play(uci.into())).await;
+        assert_eq!(after.path.last().unwrap().san.as_deref(), Some(san));
+        let back = change(&db, after.revision, A::Back).await;
+        assert_eq!(back.position.fen, fen);
+        revision = back.revision;
+    }
+    let game = save(&db, Format::Fen, "7k/6Q1/6K1/8/8/8/8/8 b - - 0 1").await;
+    let terminal = change(&db, revision, A::Open { game, record: None }).await;
+    assert!(terminal.position.legal.is_empty());
+    let failure = db
+        .workspace(Some((terminal.revision, A::Play("h8g8".into()))))
+        .await
+        .unwrap();
+    assert_eq!(failure.notice, N::Illegal);
+    assert_eq!(failure.view.unwrap().revision, terminal.revision);
+}
+
+#[tokio::test]
+async fn concurrent_writes_and_database_failure_are_atomic_and_retryable() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Library::open(dir.path()).await.unwrap();
+    let other = Library::open(dir.path()).await.unwrap();
+    let game = save(&db, Format::Manual, "e4 e5").await;
+    let root = change(&db, 0, A::Open { game, record: None }).await;
+    let mut conn = inspect(&dir).await;
+    sqlx::query("CREATE TRIGGER fail_cursor BEFORE UPDATE ON workspace BEGIN SELECT RAISE(ABORT,'injected'); END")
+        .execute(&mut conn).await.unwrap();
+    assert!(
+        db.workspace(Some((root.revision, A::Play("c2c4".into()))))
+            .await
+            .is_err()
+    );
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM review_nodes")
+        .fetch_one(&mut conn)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+    assert_eq!(
+        db.workspace(None).await.unwrap().view.unwrap().node,
+        root.node
+    );
+    sqlx::query("DROP TRIGGER fail_cursor")
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    let (a, b) = tokio::join!(
+        db.workspace(Some((root.revision, A::Play("c2c4".into())))),
+        other.workspace(Some((root.revision, A::Play("d2d4".into())))),
+    );
+    let (a, b) = (a.unwrap(), b.unwrap());
+    assert!(matches!(
+        (a.notice, b.notice),
+        (N::Ready, N::Conflict) | (N::Conflict, N::Ready)
+    ));
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM review_nodes")
+        .fetch_one(&mut conn)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+}
+
+#[tokio::test]
+async fn migration_upgrades_existing_imports_without_replacing_the_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Library::open(dir.path()).await.unwrap();
+    let game = save(&db, Format::Manual, "e4 e5").await;
+    db.close().await;
+    let mut conn = inspect(&dir).await;
+    // Reconstruct the exact version-1 schema in an isolated profile.
+    sqlx::raw_sql("DROP TABLE workspace; DROP TABLE review_nodes; DELETE FROM _sqlx_migrations WHERE version=2;")
+        .execute(&mut conn).await.unwrap();
+    conn.close().await.unwrap();
+    let db = Library::open(dir.path()).await.unwrap();
+    assert_eq!(db.summary().await.unwrap().games, 1);
+    let root = change(&db, 0, A::Open { game, record: None }).await;
+    assert_eq!(root.children[0].san.as_deref(), Some("e4"));
+    let mut conn = inspect(&dir).await;
+    let raw: Vec<u8> = sqlx::query_scalar("SELECT raw FROM imports")
+        .fetch_one(&mut conn)
+        .await
+        .unwrap();
+    assert_eq!(raw, b"e4 e5");
+}

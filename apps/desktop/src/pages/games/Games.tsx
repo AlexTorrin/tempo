@@ -8,8 +8,10 @@ import {
   type LibraryReply,
   type Source,
   type SearchInput,
+  type WorkspaceAction,
 } from "../../shared/ipc";
 import { Browse } from "./Browse";
+import { Board } from "./Board";
 
 const hints = { Pgn: text.pgnHint, Fen: text.fenHint, Manual: text.manualHint };
 const samples = {
@@ -38,13 +40,14 @@ export function useLibrary() {
     source: Source | null,
     revision: string,
     search: SearchInput = query,
+    board: { revision: string; action: WorkspaceAction } | null = null,
   ) {
     const active = ++generation.current;
     setPending(true);
     setFailure("");
     setReport("");
     try {
-      const result = await localLibrary(revision, source, search);
+      const result = await localLibrary(revision, source, search, board);
       if (active !== generation.current) return;
       setReply(result);
       setReport(source?.label ?? "");
@@ -91,6 +94,12 @@ export function useLibrary() {
     kind,
     report,
     query,
+    board: (action: WorkspaceAction) => {
+      void send(null, reply?.revision ?? "0", query, {
+        revision: reply?.board?.view?.revision ?? "0",
+        action,
+      });
+    },
     search: (next: SearchInput) => {
       setQuery(next);
       void send(null, reply?.revision ?? "0", next);
@@ -212,6 +221,15 @@ function Totals({ reply }: { reply?: LibraryReply }) {
 export function Games({ library: l }: { library: Model }) {
   return (
     <div className="games">
+      {l.reply?.board && (
+        <Board
+          state={l.reply.board}
+          pending={l.pending}
+          unavailable={!!l.failure}
+          act={l.board}
+          refresh={() => l.search(l.query)}
+        />
+      )}
       <div className="overview">
         <Totals reply={l.reply} />
         <span>

@@ -2,6 +2,7 @@ use desktop::AppInfo;
 use library::{LibraryReply, LibraryRequest};
 use tauri::Manager;
 use tokio::sync::OnceCell;
+mod board;
 mod library;
 
 #[tauri::command]
@@ -43,6 +44,12 @@ macro_rules! commands {
                 library::Filter::decl(&config),
                 format!("export {}", library::SearchInput::decl(&config)),
                 library::GameEntry::decl(&config),
+                board::WorkspaceInput::decl(&config),
+                format!("export {}", board::WorkspaceAction::decl(&config)),
+                board::WorkspaceNotice::decl(&config),
+                board::WorkspaceStep::decl(&config),
+                format!("export {}", board::WorkspaceView::decl(&config)),
+                format!("export {}", board::WorkspaceReply::decl(&config)),
                 <$input>::decl(&config), library::Notice::decl(&config),
                 library::Outcome::decl(&config), library::Row::decl(&config),
                 format!("export {}", <$reply>::decl(&config)),

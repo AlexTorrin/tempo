@@ -67,7 +67,7 @@ def editable(node):
 
 def submit(app, text, expected, label=None, action="Импортировать"):
     field = wait_for(app, lambda node: editable(node) and (
-        node.get_name() == label if label else node.get_name() != "Игрок"))
+        node.get_name() == label if label else node.get_name().startswith(("Вставьте", "Введите"))))
     if not Atspi.Component.grab_focus(field):
         raise RuntimeError("Cannot focus notation")
     wait_for(app, lambda node: editable(node) and node.get_name() == field.get_name()
@@ -119,6 +119,14 @@ with tempfile.TemporaryDirectory() as profile:
             submit(process, "7k/8/8/8/8/8/8/7K b - - 0 42", "Партий: 1 · Этюдов: 1")
             click(process, "Вручную")
             submit(process, "d4 d5", "Партий: 2 · Этюдов: 1")
+            click(process, "Открыть #1")
+            click(process, "1 · d4 · Из PGN")
+            wait_for(process, named("Ход чёрных"))
+            click(process, "Начальная позиция")
+            submit(process, "e2e5", "Нелегальный ход. Доска", label="Ход в UCI (e2e4, e7e8n)", action="Сделать пробный ход")
+            submit(process, "c2c4", "Гипотеза", label="Ход в UCI (e2e4, e7e8n)", action="Сделать пробный ход")
+            click(process, "Перевернуть доску")
+            wait_for(process, named("Чёрные снизу"))
             button = wait_for(process, settings)
             if not button.do_action(0):
                 raise RuntimeError("Cannot activate Settings")
@@ -130,6 +138,9 @@ with tempfile.TemporaryDirectory() as profile:
         try:
             wait_for(process, named("Партий: 2 · Этюдов: 1"))
             wait_for(process, named("Анна — Bob"))
+            wait_for(process, named("Чёрные снизу"))
+            wait_for(process, named("rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1"))
+            print("Native board: restored c4 hypothesis and black orientation")
             submit(process, "Nobody", "Подходящих записей нет.", label="Игрок", action="Найти")
             submit(process, "АННА", "Анна — Bob", label="Игрок", action="Найти")
             submit(process, '[White "Анна"]\n[Black "Bob"]\n\n1.e4 (1.d4) e5 *\n\n1.e5 *', "Уже в библиотеке")

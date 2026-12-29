@@ -51,6 +51,44 @@ Vitest covers retry, retained drafts and late responses; Playwright covers
 keyboard filters and pagination at 360 px. Storybook `Library/Browse` includes
 light/dark, narrow, loading, failure and empty views with hostile tag text.
 
+### 01B.2 source board and durable hypotheses
+
+Run `just dev` and import the 01B.1 PGN example. Use the row's Open button.
+At the source root, continuation buttons show `e4` and `d4` in source order.
+Click e2 then e4 on Chessground, or focus the workspace and press Right.
+The position and path selector now show the imported e4 occurrence. Left
+returns to the parent; Home restores the source root. Select the d4 branch
+using its button and return to the root.
+
+Enter `e2e5` in the board's UCI form: the illegal-move notice appears with
+unchanged FEN. Enter `c2c4`: the canonical `c4` is labelled Hypothesis. Undo
+returns to the root but retains the c4 continuation beside both source branches.
+Choose it again, flip the board, visit Settings, then return to Games. Restart
+the app: game, source, node, full FEN (including en passant) and orientation
+must remain selected. An unavailable bridge disables board actions and offers
+Restore board; a recovery read preserves the trial draft and never replays an
+ambiguous write automatically. Arrow keys inside UCI/search/select fields do
+not navigate history. Trial moves carry no engine evaluation or recommendation.
+
+Import a second copy with a changed comment but identical players/date/result.
+The canonical game remains single. Next/Previous source visits each independent
+annotation tree; switching sources returns to that source's root. Comments such
+as `<script>untrusted</script>` display as literal text. Import the FEN
+`7k/4P3/8/8/8/8/8/7K w - - 0 1`, open its study and click e7 then e8: choose
+`e7e8n` explicitly. The UCI form is the keyboard promotion alternative.
+
+Rust tests cover migration from version 1, legal/special moves, independent
+sources, composite foreign keys, stale/cross-source requests, concurrent pools,
+atomic rollback/retry and restart. Playwright uses the real Chessground mouse
+handlers at 360 px and tests explicit underpromotion; its restored-board image
+is a test artifact. Vitest covers inert comments, keyboard scope, failed writes,
+retained FEN/drafts and obsolete replies. Native Xvfb uses real IPC to open d4,
+reject e2e5, add c4, flip, restart and verify the exact restored FEN/orientation.
+Storybook `Library/Board` covers light/dark, narrow, loading, illegal, conflict
+and unavailable states. The build emits Chessground's full license and notice;
+compare `apps/desktop/dist/third-party/chessground-LICENSE.txt` with
+`node_modules/chessground/LICENSE`. See THIRD_PARTY.md and ADR 0009.
+
 ### Suite coverage
 - Replay PGN including branches, underpromotion, en passant, both castlings, repetition and illegal tokens. Property-test replay/undo and SAN round trips.
 - Fake UCI transcript handles black-to-move scores, mate, missing MultiPV, stale bestmove and timeout. Real local engine smoke checks legality, no brittle exact score.

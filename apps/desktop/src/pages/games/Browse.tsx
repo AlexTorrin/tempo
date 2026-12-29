@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { text } from "../../shared/i18n";
-import type { LibraryReply, SearchInput } from "../../shared/ipc";
+import type {
+  LibraryReply,
+  SearchInput,
+  WorkspaceAction,
+} from "../../shared/ipc";
 
 interface Model {
   pending: boolean;
@@ -8,6 +12,7 @@ interface Model {
   reply?: LibraryReply;
   query: SearchInput;
   search: (query: SearchInput) => void;
+  board: (action: WorkspaceAction) => void;
 }
 const kinds = ["All", "Games", "Studies"] as const;
 const results = ["1-0", "0-1", "1/2-1/2", "*"];
@@ -32,6 +37,14 @@ function Entries({ library: l }: { library: Model }) {
                 {entry.date || text.unknownDate} · {entry.result}
               </span>
               {entry.ambiguous && <span>{text.Ambiguous}</span>}
+              <button
+                type="button"
+                onClick={() =>
+                  l.board({ Open: { game: entry.id, record: null } })
+                }
+              >
+                {text.openGame} #{entry.id}
+              </button>
             </li>
           ))}
         </ul>

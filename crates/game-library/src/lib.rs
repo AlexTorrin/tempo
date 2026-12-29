@@ -3,9 +3,14 @@ mod browse;
 mod input;
 mod replay;
 mod storage;
+mod workspace;
 
 pub use browse::{Entry, InvalidSearch, KindFilter, LibraryReader, PAGE_SIZE, Page, Search};
 pub use storage::{Decision, Format, Identity, Import, LibraryStore, Saved};
+pub use workspace::{
+    BoardAction, BoardNotice, BoardPosition, BoardState, BoardStep, BoardView, Hypothesis, NodeRef,
+    WorkspaceStore,
+};
 
 use chess_core::{ChessError, MoveNotation, PositionSnapshot};
 use std::collections::BTreeMap;

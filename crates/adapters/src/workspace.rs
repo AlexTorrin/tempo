@@ -1,0 +1,179 @@
+use crate::Library;
+use game_library::{BoardAction, BoardNotice, BoardState, Hypothesis, NodeRef, WorkspaceStore};
+use sqlx::{Error, SqliteConnection as Db, query, query_scalar};
+mod read;
+use read::{Cursor, corrupt, node, parts, root};
+
+async fn open(
+    db: &mut Db,
+    cursor: &mut Cursor,
+    game: i64,
+    record: Option<i64>,
+) -> Result<BoardNotice, Error> {
+    let selected: Option<i64> = query_scalar(
+        "SELECT id FROM records WHERE game_id=? AND (? IS NULL OR id=?) ORDER BY id LIMIT 1",
+    )
+    .bind(game)
+    .bind(record)
+    .bind(record)
+    .fetch_optional(&mut *db)
+    .await?;
+    let Some(mut selected) = selected else {
+        return Ok(BoardNotice::Missing);
+    };
+    if record.is_none()
+        && let Some(previous) = cursor.record
+    {
+        let same: bool =
+            query_scalar("SELECT EXISTS(SELECT 1 FROM records WHERE id=? AND game_id=?)")
+                .bind(previous)
+                .bind(game)
+                .fetch_one(&mut *db)
+                .await?;
+        if same {
+            selected = previous;
+        }
+    }
+    if cursor.record != Some(selected) {
+        cursor.node = Some(root(db, selected).await?);
+        cursor.record = Some(selected);
+    }
+    Ok(BoardNotice::Ready)
+}
+
+async fn play(
+    db: &mut Db,
+    cursor: &mut Cursor,
+    record: i64,
+    key: NodeRef,
+    uci: &str,
+) -> Result<BoardNotice, Error> {
+    let current = node(db, record, key).await?.ok_or_else(corrupt)?;
+    let hypothesis = match Hypothesis::play(&current.fen, current.step.ply, uci) {
+        Ok(hypothesis) => hypothesis,
+        Err(notice) => return Ok(notice),
+    };
+    if let Some(child) = existing_move(db, record, key, &hypothesis.played.uci).await? {
+        cursor.node = Some(child);
+        return Ok(BoardNotice::Ready);
+    }
+    let count: i64 = query_scalar("SELECT count(*) FROM review_nodes WHERE record_id=?")
+        .bind(record)
+        .fetch_one(&mut *db)
+        .await?;
+    if count >= game_library::MAX_NODES as i64 {
+        return Ok(BoardNotice::Limit);
+    }
+    let (source, review) = parts(Some(key));
+    let id = query(
+        "INSERT INTO review_nodes(record_id,source_parent,review_parent,ply,fen,uci,san)
+         VALUES(?,?,?,?,?,?,?)",
+    )
+    .bind(record)
+    .bind(source)
+    .bind(review)
+    .bind(hypothesis.ply as i64)
+    .bind(hypothesis.position.fen)
+    .bind(hypothesis.played.uci)
+    .bind(hypothesis.played.san)
+    .execute(db)
+    .await?
+    .last_insert_rowid();
+    cursor.node = Some(NodeRef::Hypothesis(id));
+    Ok(BoardNotice::Ready)
+}
+
+async fn existing_move(
+    db: &mut Db,
+    record: i64,
+    key: NodeRef,
+    uci: &str,
+) -> Result<Option<NodeRef>, Error> {
+    let (source, review) = parts(Some(key));
+    let imported: Option<i64> = query_scalar(
+        "SELECT id FROM nodes WHERE record_id=? AND parent=? AND uci=? ORDER BY branch,id LIMIT 1",
+    )
+    .bind(record)
+    .bind(source)
+    .bind(uci)
+    .fetch_optional(&mut *db)
+    .await?;
+    if let Some(id) = imported {
+        return Ok(Some(NodeRef::Source(id)));
+    }
+    let review: Option<i64> = query_scalar(
+        "SELECT id FROM review_nodes WHERE record_id=? AND (source_parent=? OR review_parent=?) AND uci=? LIMIT 1",
+    ).bind(record).bind(source).bind(review).bind(uci).fetch_optional(db).await?;
+    Ok(review.map(NodeRef::Hypothesis))
+}
+
+async fn apply(
+    db: &mut Db,
+    cursor: &mut Cursor,
+    action: BoardAction,
+) -> Result<BoardNotice, Error> {
+    if let BoardAction::Open { game, record } = action {
+        return open(db, cursor, game, record).await;
+    }
+    let (Some(record), Some(key)) = (cursor.record, cursor.node) else {
+        return Ok(BoardNotice::Missing);
+    };
+    match action {
+        BoardAction::Select(target) => {
+            if node(db, record, target).await?.is_none() {
+                return Ok(BoardNotice::Missing);
+            }
+            cursor.node = Some(target);
+        }
+        BoardAction::Play(uci) => return play(db, cursor, record, key, &uci).await,
+        BoardAction::Back => {
+            cursor.node = node(db, record, key)
+                .await?
+                .ok_or_else(corrupt)?
+                .parent
+                .or(Some(key))
+        }
+        BoardAction::First => cursor.node = Some(root(db, record).await?),
+        BoardAction::Forward => {
+            cursor.node = read::children(db, record, key)
+                .await?
+                .first()
+                .map(|n| n.node)
+                .or(Some(key))
+        }
+        BoardAction::Flip => cursor.black = !cursor.black,
+        BoardAction::Open { .. } => unreachable!(),
+    }
+    Ok(BoardNotice::Ready)
+}
+
+impl WorkspaceStore for Library {
+    type Error = Error;
+
+    async fn workspace(&self, change: Option<(i64, BoardAction)>) -> Result<BoardState, Error> {
+        let mut tx = if change.is_some() {
+            self.0.begin_with("BEGIN IMMEDIATE").await?
+        } else {
+            self.0.begin().await?
+        };
+        let mut cursor = Cursor::read(&mut tx).await?;
+        let mut notice = BoardNotice::Ready;
+        if let Some((expected, action)) = change {
+            notice = if expected == cursor.revision {
+                apply(&mut tx, &mut cursor, action).await?
+            } else {
+                BoardNotice::Conflict
+            };
+            if notice == BoardNotice::Ready {
+                cursor.revision = cursor.revision.checked_add(1).ok_or_else(corrupt)?;
+                let (source, review) = parts(cursor.node);
+                query("UPDATE workspace SET revision=?,record_id=?,source_node=?,review_node=?,black=? WHERE id=1")
+                    .bind(cursor.revision).bind(cursor.record).bind(source).bind(review).bind(cursor.black)
+                    .execute(&mut *tx).await?;
+            }
+        }
+        let view = read::view(&mut tx, &cursor).await?;
+        tx.commit().await?;
+        Ok(BoardState { notice, view })
+    }
+}
