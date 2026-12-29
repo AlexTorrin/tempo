@@ -2,6 +2,8 @@
 
 Each ID depends on the previous ID by default. Acceptance includes AGENTS.md gates. Split large IDs into documented incremental slices before coding. Preserve the parent acceptance criteria.
 
+Finish every completed task or slice with a local Git commit after `just check`, the acceptance demo and the progress update. Follow AGENTS.md for scope and report the commit hash.
+
 ## 00A · Linux foundation
 Build Linux shell, generated get_app_info IPC and initial just check per BOOTSTRAP. Settings displays real platform/version. Simulated IPC failure is recoverable.
 
