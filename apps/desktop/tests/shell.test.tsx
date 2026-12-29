@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
@@ -25,6 +25,8 @@ function emptyLibrary() {
       studies: "0",
       notice: "Ready",
       rows: [],
+      entries: [],
+      next: null,
     });
   });
 }
@@ -73,7 +75,7 @@ test("a mismatched import reply cannot replace counts or clear manual input", as
   render(<App />);
   await screen.findByText("Пока нет партий");
   await user.click(screen.getByRole("button", { name: "Вручную" }));
-  const field = screen.getByRole("textbox");
+  const field = screen.getByLabelText(/Введите ходы/);
   await user.type(field, "e4 e5");
   await user.click(screen.getByRole("button", { name: "Импортировать" }));
   await screen.findByRole("alert");
@@ -83,4 +85,141 @@ test("a mismatched import reply cannot replace counts or clear manual input", as
     "local_library",
     { input: { source: { kind: "Manual", raw: "e4 e5" }, revision: "0" } },
   ]);
+});
+
+function libraryResponse(
+  args: unknown,
+  entries = [savedEntry],
+  next: string | null = null,
+) {
+  const { input } = args as { input: object };
+  return {
+    ...input,
+    games: "2",
+    studies: "0",
+    notice: "Ready",
+    rows: [],
+    entries,
+    next,
+  };
+}
+
+const savedEntry = {
+  id: "30",
+  white: "<script>Анна</script>",
+  black: "Bob",
+  date: "2026.01.01",
+  result: "1-0",
+  study: false,
+  ambiguous: true,
+};
+
+test("library search filters and page cursors use IPC, and hostile tags stay text", async () => {
+  const user = userEvent.setup();
+  vi.mocked(invoke).mockImplementation((_command, args) =>
+    Promise.resolve(libraryResponse(args, [savedEntry], "5")),
+  );
+  render(<App />);
+  await screen.findByText("<script>Анна</script> — Bob");
+  expect(document.querySelector("script")).toBeNull();
+  screen.getByText("Возможный дубликат · сохранено отдельно");
+  await user.type(screen.getByLabelText("Игрок"), "АННА");
+  await user.selectOptions(screen.getByLabelText("Тип записи"), "Games");
+  await user.selectOptions(screen.getByLabelText("Результат"), "1-0");
+  screen.getByRole("button", { name: "Найти" }).focus();
+  await user.keyboard("{Enter}");
+  expect(vi.mocked(invoke).mock.lastCall).toMatchObject([
+    "local_library",
+    {
+      input: {
+        source: null,
+        query: { player: "АННА", kind: "Games", result: "1-0", before: null },
+      },
+    },
+  ]);
+  await user.click(
+    await screen.findByRole("button", { name: "Следующая страница" }),
+  );
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: { query: { before: "5", player: "АННА" } },
+  });
+  await user.click(screen.getByRole("button", { name: "В начало" }));
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: { query: { before: null } },
+  });
+  await user.click(screen.getByRole("button", { name: "Следующая страница" }));
+  await user.type(screen.getByLabelText(/Вставьте одну/), "e4 *");
+  await user.click(screen.getByRole("button", { name: "Импортировать" }));
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: {
+      source: { kind: "Pgn", raw: "e4 *" },
+      query: { before: null, player: "АННА" },
+    },
+  });
+});
+
+test("search failure hides old rows, preserves the import draft and retries from keyboard", async () => {
+  const user = userEvent.setup();
+  vi.mocked(invoke)
+    .mockImplementationOnce((_command, args) =>
+      Promise.resolve(libraryResponse(args)),
+    )
+    .mockRejectedValueOnce(new Error("database unavailable"))
+    .mockImplementationOnce((_command, args) =>
+      Promise.resolve(libraryResponse(args, [])),
+    );
+  render(<App />);
+  await screen.findByText("<script>Анна</script> — Bob");
+  await user.type(screen.getByLabelText(/Вставьте одну/), "e4 e5");
+  await user.type(screen.getByLabelText("Игрок"), "Nobody");
+  await user.click(screen.getByRole("button", { name: "Найти" }));
+  await screen.findByRole("alert");
+  expect(screen.queryByText("<script>Анна</script> — Bob")).toBeNull();
+  screen.getByDisplayValue("e4 e5");
+  screen.getByDisplayValue("Nobody");
+  await user.type(screen.getByLabelText(/Вставьте одну/), " Nf3");
+  screen.getByRole("alert");
+  expect(screen.queryByText("<script>Анна</script> — Bob")).toBeNull();
+  screen.getByRole("button", { name: "Повторить поиск" }).focus();
+  await user.keyboard("{Enter}");
+  await screen.findByText("Подходящих записей нет.");
+  expect(screen.queryByRole("alert")).toBeNull();
+  screen.getByDisplayValue("e4 e5 Nf3");
+});
+
+test("a late matched search response cannot replace the newer query", async () => {
+  const user = userEvent.setup();
+  let resolveOld: (value: unknown) => void = () => {
+    throw new Error("No pending search");
+  };
+  let oldArgs: unknown;
+  vi.mocked(invoke)
+    .mockImplementationOnce((_command, args) =>
+      Promise.resolve(libraryResponse(args)),
+    )
+    .mockImplementationOnce((_command, args) => {
+      oldArgs = args;
+      return new Promise((resolve) => {
+        resolveOld = resolve;
+      });
+    })
+    .mockImplementationOnce((_command, args) =>
+      Promise.resolve(libraryResponse(args, [])),
+    );
+  render(<App />);
+  await screen.findByText("<script>Анна</script> — Bob");
+  await user.type(screen.getByLabelText("Игрок"), "Old");
+  await user.click(screen.getByRole("button", { name: "Найти" }));
+  await screen.findByText("Загрузка…");
+  await user.clear(screen.getByLabelText("Игрок"));
+  await user.type(screen.getByLabelText("Игрок"), "New");
+  await user.click(screen.getByRole("button", { name: "Найти" }));
+  await screen.findByText("Подходящих записей нет.");
+  await act(() => {
+    resolveOld(libraryResponse(oldArgs));
+    return Promise.resolve();
+  });
+  screen.getByText("Подходящих записей нет.");
+  expect(screen.queryByText("<script>Анна</script> — Bob")).toBeNull();
+  screen.getByDisplayValue("New");
 });

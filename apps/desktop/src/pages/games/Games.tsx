@@ -7,7 +7,9 @@ import {
   type InputKind,
   type LibraryReply,
   type Source,
+  type SearchInput,
 } from "../../shared/ipc";
+import { Browse } from "./Browse";
 
 const hints = { Pgn: text.pgnHint, Fen: text.fenHint, Manual: text.manualHint };
 const samples = {
@@ -24,15 +26,25 @@ export function useLibrary() {
   const [drafts, setDrafts] = useState({ Pgn: "", Fen: "", Manual: "" });
   const [file, setFile] = useState<Source>();
   const [report, setReport] = useState("");
+  const [query, setQuery] = useState<SearchInput>({
+    player: "",
+    kind: "All",
+    result: null,
+    before: null,
+  });
   const generation = useRef(0);
 
-  async function send(source: Source | null, revision: string) {
+  async function send(
+    source: Source | null,
+    revision: string,
+    search: SearchInput = query,
+  ) {
     const active = ++generation.current;
     setPending(true);
     setFailure("");
     setReport("");
     try {
-      const result = await localLibrary(revision, source);
+      const result = await localLibrary(revision, source, search);
       if (active !== generation.current) return;
       setReply(result);
       setReport(source?.label ?? "");
@@ -50,7 +62,7 @@ export function useLibrary() {
   }, []);
 
   function reset() {
-    if (reply) setFailure("");
+    if (reply && failure === text.fileError) setFailure("");
     setReport("");
   }
   async function choose(selected: File) {
@@ -65,10 +77,12 @@ export function useLibrary() {
     }
   }
   function submit(raw: string) {
-    if (!reply) return void send(null, "0");
+    if (!reply) return void send(null, "0", query);
     const source =
       kind === "Pgn" && file ? file : { kind, label: text[kind], raw };
-    void send(source, reply.revision);
+    const first = { ...query, before: null };
+    setQuery(first);
+    void send(source, reply.revision, first);
   }
   return {
     reply,
@@ -76,6 +90,11 @@ export function useLibrary() {
     pending,
     kind,
     report,
+    query,
+    search: (next: SearchInput) => {
+      setQuery(next);
+      void send(null, reply?.revision ?? "0", next);
+    },
     choose,
     submit,
     file: kind === "Pgn" ? file : undefined,
@@ -200,6 +219,7 @@ export function Games({ library: l }: { library: Model }) {
           {text.local}
         </span>
       </div>
+      <Browse library={l} />
       <form
         onSubmit={(event) => {
           event.preventDefault();

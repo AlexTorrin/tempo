@@ -1,17 +1,27 @@
-import { commands, type AppInfo, type Source } from "./generated";
+import {
+  commands,
+  type AppInfo,
+  type Source,
+  type SearchInput,
+} from "./generated";
 
 export type { AppInfo, Source };
-export type { InputKind, LibraryReply } from "./generated";
+export type { InputKind, LibraryReply, SearchInput } from "./generated";
 export const getAppInfo = commands.get_app_info;
 
 const session = crypto.randomUUID();
-export async function localLibrary(revision: string, source: Source | null) {
+export async function localLibrary(
+  revision: string,
+  source: Source | null,
+  query: SearchInput = { player: "", kind: "All", result: null, before: null },
+) {
   const request = crypto.randomUUID();
   const reply = await commands.local_library({
     session,
     request,
     revision,
     source,
+    query,
   });
   if (reply.session !== session || reply.request !== request)
     throw new Error("Unmatched reply");

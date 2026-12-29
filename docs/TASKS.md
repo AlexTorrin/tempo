@@ -29,6 +29,13 @@ Slice 1 prerequisite resolved: the owner approved shakmaty's GPL-3.0-or-later li
 ## 01B · Library workspace
 Search, filter, collect, open and export games. Navigate Chessground by mouse and keyboard, branch, flip, undo and restore after restart. Demonstrate backup restore.
 
+Planned verification slices (parent acceptance remains unchanged):
+
+1. List durable games and studies, search normalized player names, filter kind/result and navigate bounded pages through generated IPC and localized UI. Cover retry, stale responses, duplicates and restart.
+2. Open source trees on an accessible Chessground board; navigate, flip, undo, branch and restore the cursor after restart without rewriting imports.
+3. Persist collections and export selected games with comments and every branch.
+4. Create an online SQLite backup and verify a fresh-location restore before replacement, including corrupt/incompatible backup recovery.
+
 ## 02A · Stockfish
 Supervise UCI, select binary, manage budgets and cached runs. Preempt background jobs. An engine crash preserves the game and shows retry.
 

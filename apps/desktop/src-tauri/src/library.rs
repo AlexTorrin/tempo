@@ -1,5 +1,5 @@
 use adapters::Library;
-use game_library::{BatchError, Decision, Format, Import, Problem, Saved};
+use game_library::{BatchError, Decision, Format, Import, KindFilter, Problem, Saved, Search};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -25,6 +25,56 @@ pub struct LibraryRequest {
     session: String,
     revision: String,
     source: Option<Source>,
+    query: Option<SearchInput>,
+}
+
+#[derive(Deserialize, TS)]
+pub enum Filter {
+    All,
+    Games,
+    Studies,
+}
+
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct SearchInput {
+    player: String,
+    kind: Filter,
+    result: Option<String>,
+    before: Option<String>,
+}
+
+impl SearchInput {
+    fn validated(&self) -> Result<Search, ()> {
+        let kind = match self.kind {
+            Filter::All => KindFilter::All,
+            Filter::Games => KindFilter::Games,
+            Filter::Studies => KindFilter::Studies,
+        };
+        if self.before.as_ref().is_some_and(|id| {
+            id.len() > 19 || id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_digit())
+        }) {
+            return Err(());
+        }
+        let before = self
+            .before
+            .as_ref()
+            .map(|id| id.parse::<i64>())
+            .transpose()
+            .map_err(|_| ())?;
+        Search::new(&self.player, kind, self.result.clone(), before).map_err(|_| ())
+    }
+}
+
+#[derive(Serialize, TS)]
+pub struct GameEntry {
+    id: String,
+    study: bool,
+    white: String,
+    black: String,
+    date: String,
+    result: String,
+    ambiguous: bool,
 }
 
 #[derive(Serialize, TS, Debug, PartialEq)]
@@ -66,6 +116,8 @@ pub struct LibraryReply {
     studies: String,
     notice: Notice,
     rows: Vec<Row>,
+    entries: Vec<GameEntry>,
+    next: Option<String>,
 }
 
 fn reason(problem: Problem, ply: usize) -> Outcome {
@@ -116,25 +168,31 @@ pub async fn handle(db: &Library, input: LibraryRequest) -> Result<LibraryReply,
     {
         return Err(());
     }
+    // Validate the read before any import can mutate the library.
+    let search = input
+        .query
+        .as_ref()
+        .map(SearchInput::validated)
+        .transpose()?
+        .unwrap_or_default();
     let mut notice = Notice::Ready;
     let mut rows = vec![];
-    let summary = match input.source.as_ref().map(prepare) {
+    match input.source.as_ref().map(prepare) {
         Some(Ok(import)) => {
             let expected = input.revision.parse::<i64>().map_err(|_| ())?;
-            let (summary, saved) = db.save_at(&import, Some(expected)).await.map_err(|_| ())?;
+            let (_, saved) = db.save_at(&import, Some(expected)).await.map_err(|_| ())?;
             if saved.is_empty() {
                 notice = Notice::Conflict;
             }
             rows = saved.into_iter().map(row).collect();
-            summary
         }
         other => {
             if let Some(Err(error)) = other {
                 notice = error;
             }
-            db.summary().await.map_err(|_| ())?
         }
-    };
+    }
+    let (summary, page) = db.browse(&search).await.map_err(|_| ())?;
     Ok(LibraryReply {
         request: input.request,
         session: input.session,
@@ -143,6 +201,20 @@ pub async fn handle(db: &Library, input: LibraryRequest) -> Result<LibraryReply,
         studies: summary.studies.to_string(),
         notice,
         rows,
+        entries: page
+            .entries
+            .into_iter()
+            .map(|entry| GameEntry {
+                id: entry.id.to_string(),
+                study: entry.study,
+                white: entry.white,
+                black: entry.black,
+                date: entry.date,
+                result: entry.result,
+                ambiguous: entry.ambiguous,
+            })
+            .collect(),
+        next: page.next.map(|id| id.to_string()),
     })
 }
 
@@ -155,6 +227,7 @@ mod tests {
             request: "one".into(),
             session: "test".into(),
             revision: revision.into(),
+            query: None,
             source: Some(Source {
                 kind,
                 label: "test".into(),
@@ -189,5 +262,34 @@ mod tests {
         .await
         .unwrap();
         assert_eq!((next.games.as_str(), next.studies.as_str()), ("1", "1"));
+        assert_eq!(next.entries.len(), 2);
+        assert!(next.entries[0].study);
+    }
+
+    #[tokio::test]
+    async fn malformed_search_cannot_write_and_valid_search_uses_durable_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Library::open(dir.path()).await.unwrap();
+        for cursor in ["0", "-1", "+1", "9223372036854775808", "invalid"] {
+            let mut input = request(InputKind::Manual, "e4", "0");
+            input.query = Some(SearchInput {
+                player: "".into(),
+                kind: Filter::All,
+                result: None,
+                before: Some(cursor.into()),
+            });
+            assert!(handle(&db, input).await.is_err());
+        }
+        assert_eq!(db.summary().await.unwrap().revision, 0);
+        let mut input = request(InputKind::Pgn, "[White \"Анна\"]\n\n1.e4 1-0", "0");
+        input.query = Some(SearchInput {
+            player: "АННА".into(),
+            kind: Filter::Games,
+            result: Some("1-0".into()),
+            before: None,
+        });
+        let reply = handle(&db, input).await.unwrap();
+        assert_eq!(reply.entries[0].white, "Анна");
+        assert_eq!(reply.entries[0].id, "1");
     }
 }

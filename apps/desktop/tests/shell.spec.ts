@@ -1,5 +1,82 @@
 import { test, expect } from "@playwright/test";
 
+test("narrow library supports keyboard filters and bounded page navigation", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", {
+      value: {
+        invoke(
+          command: string,
+          {
+            input,
+          }: {
+            input: {
+              query: {
+                player: string;
+                kind: string;
+                result: string | null;
+                before: string | null;
+              };
+            };
+          },
+        ) {
+          if (command !== "local_library")
+            throw new Error("Unexpected command");
+          const query = input.query;
+          const matches =
+            !query.player ||
+            (query.player === "АННА" &&
+              query.kind === "Games" &&
+              query.result === "1-0");
+          const entry = {
+            id: query.before ? "1" : "30",
+            white: query.before ? "Earlier" : "<script>Анна</script>",
+            black: "Bob",
+            date: "2026.01.01",
+            result: "1-0",
+            study: false,
+            ambiguous: false,
+          };
+          return Promise.resolve({
+            ...input,
+            games: "30",
+            studies: "0",
+            notice: "Ready",
+            revision: "30",
+            rows: [],
+            entries: matches ? [entry] : [],
+            next: matches && !query.before ? "5" : null,
+          });
+        },
+      },
+    });
+  });
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/");
+  await expect(page.getByText("<script>Анна</script> — Bob")).toBeVisible();
+  await page.getByLabel("Игрок", { exact: true }).fill("АННА");
+  await page.getByLabel("Тип записи").selectOption("Games");
+  await page.getByLabel("Результат", { exact: true }).selectOption("1-0");
+  await page.getByRole("button", { name: "Найти", exact: true }).press("Enter");
+  await expect(page.getByText("<script>Анна</script> — Bob")).toBeVisible();
+  await page.getByRole("button", { name: "Следующая страница" }).press("Enter");
+  await expect(page.getByText("Earlier — Bob")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Следующая страница" }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "В начало" }).press("Enter");
+  await expect(page.getByText("<script>Анна</script> — Bob")).toBeVisible();
+  await page.getByLabel("Игрок", { exact: true }).fill("Nobody");
+  await page.getByRole("button", { name: "Найти", exact: true }).press("Enter");
+  await expect(page.getByText("Подходящих записей нет.")).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+
 test("selected PGN retains bytes, retries safely and shows partial diagnostics", async ({
   page,
 }) => {
@@ -23,6 +100,8 @@ test("selected PGN retains bytes, retries safely and shows partial diagnostics",
             games: "0",
             studies: "0",
             rows: [],
+            entries: [],
+            next: null,
             notice: "Ready",
           };
           if (command !== "local_library")
@@ -74,7 +153,9 @@ test("selected PGN retains bytes, retries safely and shows partial diagnostics",
   await expect(page.getByText("games.pgn")).toBeVisible();
   const submit = page.getByRole("button", { name: "Импортировать" });
   await submit.press("Enter");
-  await page.getByRole("button", { name: "Повторить" }).press("Enter");
+  await page
+    .getByRole("button", { name: "Повторить", exact: true })
+    .press("Enter");
   await expect(page.getByRole("alert")).toContainText("изменилась");
   await submit.press("Enter");
   await expect(page.getByText("Запись 1 — Сохранено")).toBeVisible();
@@ -98,6 +179,8 @@ test("keyboard resize, theme and retry across a failed bridge call", async ({
               studies: "0",
               notice: "Ready",
               rows: [],
+              entries: [],
+              next: null,
             });
           if (command !== "get_app_info" || ++attempts === 1)
             return Promise.reject(new Error("Transport unavailable"));

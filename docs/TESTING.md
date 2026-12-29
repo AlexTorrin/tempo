@@ -25,6 +25,32 @@ the same PGN: the first record is a duplicate. The Linux smoke test uses
 libxdo on Xvfb and a temporary XDG profile, including a deliberate startup
 database error before retry. Run it through `just test` for isolation.
 
+### 01B.1 library browsing
+
+Run `just dev`, open Games and import:
+
+```pgn
+[White "Анна"]
+[Black "Bob"]
+[Date "2026.01.01"]
+
+1.e4 (1.d4) e5 1-0
+```
+
+The saved list shows the original player names and result. Search `АННА`,
+choose Games and `1-0`, and submit with Enter: one row remains. `0-1` or
+`Nobody` gives the explicit no-matches state. Clear the query and filters to
+see all records. Import a FEN and choose Studies to see only positions.
+Restart: both records remain; importing the same PGN must not add another row.
+With more than 25 records, use Next page and First page with the keyboard.
+The native smoke exercises restart, an empty player search and a Cyrillic
+player search over the real bridge. Rust tests cover Unicode normalization,
+literal SQL metacharacters, result/kind filters, stable ID pagination during
+appends, ambiguous candidates, display limits and immutable source branches.
+Vitest covers retry, retained drafts and late responses; Playwright covers
+keyboard filters and pagination at 360 px. Storybook `Library/Browse` includes
+light/dark, narrow, loading, failure and empty views with hostile tag text.
+
 ### Suite coverage
 - Replay PGN including branches, underpromotion, en passant, both castlings, repetition and illegal tokens. Property-test replay/undo and SAN round trips.
 - Fake UCI transcript handles black-to-move scores, mate, missing MultiPV, stale bestmove and timeout. Real local engine smoke checks legality, no brittle exact score.

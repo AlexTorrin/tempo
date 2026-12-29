@@ -1,8 +1,10 @@
-//! Bounded, in-memory PGN import. Source text and annotations are untrusted data.
+//! Bounded local imports and library ports. Source text and annotations are untrusted data.
+mod browse;
 mod input;
 mod replay;
 mod storage;
 
+pub use browse::{Entry, InvalidSearch, KindFilter, LibraryReader, PAGE_SIZE, Page, Search};
 pub use storage::{Decision, Format, Identity, Import, LibraryStore, Saved};
 
 use chess_core::{ChessError, MoveNotation, PositionSnapshot};

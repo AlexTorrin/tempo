@@ -1,6 +1,7 @@
 //! SQLite persistence for the local library.
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use std::{path::Path, time::Duration};
+mod browse;
 mod store;
 
 pub struct Library(sqlx::SqlitePool);

@@ -65,10 +65,13 @@ def editable(node):
         node.get_state_set().contains(Atspi.StateType.ENABLED)
 
 
-def submit(app, text, expected):
-    field = wait_for(app, editable)
+def submit(app, text, expected, label=None, action="Импортировать"):
+    field = wait_for(app, lambda node: editable(node) and (
+        node.get_name() == label if label else node.get_name() != "Игрок"))
     if not Atspi.Component.grab_focus(field):
         raise RuntimeError("Cannot focus notation")
+    wait_for(app, lambda node: editable(node) and node.get_name() == field.get_name()
+             and node.get_state_set().contains(Atspi.StateType.FOCUSED))
     # WebKitGTK exposes Text but not EditableText. Type through X11 on Xvfb.
     xdo = ctypes.CDLL("libxdo.so.3")
     xdo.xdo_new.restype = ctypes.c_void_p
@@ -77,15 +80,20 @@ def submit(app, text, expected):
         raise RuntimeError("Cannot open X display")
     try:
         window = ctypes.c_ulong(0)
+        if xdo.xdo_send_keysequence_window(display, window, b"ctrl+a", 20000):
+            raise RuntimeError("Cannot replace input")
         for index, line in enumerate(text.split("\n")):
             if index and xdo.xdo_send_keysequence_window(display, window, b"Return", 5000):
                 raise RuntimeError("Cannot enter newline")
-            if line and xdo.xdo_enter_text_window(display, window, line.encode(), 5000):
+            if line and xdo.xdo_enter_text_window(display, window, line.encode(), 20000):
                 raise RuntimeError("Cannot enter notation")
     finally:
         xdo.xdo_free(display)
-    wait_for(app, lambda node: editable(node) and content(node).strip() == text)
-    click(app, "Импортировать")
+    try:
+        wait_for(app, lambda node: editable(node) and content(node).strip() == text)
+    except TimeoutError as error:
+        raise RuntimeError(f"Expected input {text!r}, got {content(field)!r}") from error
+    click(app, action)
     wait_for(app, named(expected))
     print("Native library:", expected)
 
@@ -105,7 +113,8 @@ with tempfile.TemporaryDirectory() as profile:
             database.rmdir()
             click(process, "Повторить")
             wait_for(process, named("Пока нет партий"))
-            submit(process, "1.e4 (1.d4) e5 *\n\n1.e5 *", "Нелегальный")
+            submit(process, '[White "Анна"]\n[Black "Bob"]\n\n1.e4 (1.d4) e5 *\n\n1.e5 *', "Нелегальный")
+            wait_for(process, named("Анна — Bob"))
             click(process, "FEN")
             submit(process, "7k/8/8/8/8/8/8/7K b - - 0 42", "Партий: 1 · Этюдов: 1")
             click(process, "Вручную")
@@ -120,6 +129,9 @@ with tempfile.TemporaryDirectory() as profile:
     with subprocess.Popen([binary], env=env) as process:
         try:
             wait_for(process, named("Партий: 2 · Этюдов: 1"))
-            submit(process, "1.e4 (1.d4) e5 *\n\n1.e5 *", "Уже в библиотеке")
+            wait_for(process, named("Анна — Bob"))
+            submit(process, "Nobody", "Подходящих записей нет.", label="Игрок", action="Найти")
+            submit(process, "АННА", "Анна — Bob", label="Игрок", action="Найти")
+            submit(process, '[White "Анна"]\n[Black "Bob"]\n\n1.e4 (1.d4) e5 *\n\n1.e5 *', "Уже в библиотеке")
         finally:
             process.terminate()

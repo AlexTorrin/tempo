@@ -17,7 +17,7 @@ impl LibraryStore for Library {
 
 use crate::Summary;
 
-async fn summary(db: &mut Db) -> Result<Summary, Error> {
+pub(crate) async fn summary(db: &mut Db) -> Result<Summary, Error> {
     let (revision, games, studies) = query_as(
         "SELECT (SELECT coalesce(max(id),0) FROM imports),
          count(*) FILTER(WHERE kind='game'), count(*) FILTER(WHERE kind='study') FROM games",

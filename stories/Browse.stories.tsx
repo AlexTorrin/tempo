@@ -1,0 +1,83 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { Games } from "../apps/desktop/src/pages/games";
+import "../apps/desktop/src/app/style.css";
+
+const library = {
+  reply: {
+    request: "story",
+    session: "story",
+    revision: "1",
+    games: "1",
+    studies: "0",
+    notice: "Ready" as const,
+    rows: [],
+    entries: [
+      {
+        id: "1",
+        white: "Игрок с очень длинным именем и фамилией",
+        black: "<script>Imported text is not executable</script>",
+        date: "2026.01.01",
+        result: "1-0",
+        study: false,
+        ambiguous: true,
+      },
+    ],
+    next: null,
+  },
+  failure: "",
+  pending: false,
+  kind: "Pgn" as const,
+  report: "",
+  query: { player: "", kind: "All" as const, result: null, before: null },
+  search: () => undefined,
+  choose: () => Promise.resolve(),
+  submit: () => undefined,
+  file: undefined,
+  remove: () => undefined,
+  changeKind: () => undefined,
+  draft: "",
+  edit: () => undefined,
+};
+
+const meta = {
+  title: "Library/Browse",
+  component: Games,
+  args: { library },
+  parameters: { layout: "fullscreen" },
+  decorators: [
+    (Story, { parameters }) => (
+      <div className={parameters.dark ? "shell dark" : "shell"}>
+        <main>
+          <Story />
+        </main>
+      </div>
+    ),
+  ],
+} satisfies Meta<typeof Games>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+export const Light: Story = {};
+export const Dark: Story = { parameters: { dark: true } };
+export const Narrow: Story = {
+  decorators: [
+    (Story) => (
+      <div style={{ maxWidth: 360 }}>
+        <Story />
+      </div>
+    ),
+  ],
+};
+export const Loading: Story = {
+  args: { library: { ...library, pending: true } },
+};
+export const Failure: Story = {
+  args: {
+    library: {
+      ...library,
+      failure: "Библиотека недоступна. Введённые данные сохранены в форме.",
+    },
+  },
+};
+export const Empty: Story = {
+  args: { library: { ...library, reply: { ...library.reply, entries: [] } } },
+};
