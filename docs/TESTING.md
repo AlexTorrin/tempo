@@ -189,6 +189,16 @@ negates Black's first score and takes White's third score directly. Run
 for threshold edges, missing evidence, uncertainty, candidate reuse,
 bound rejection, forced capture and terminal chart handling.
 
+### 02B.3 durable review
+
+Run `cargo run --locked -p adapters --example review_pass -- /usr/games/stockfish`
+with Stockfish 17.1. Expect one verified ply per side after reopening.
+The d4 variation is excluded. Compare the three different root IDs for
+f6 at 20,000, 30,000 and again 30,000 nodes. The example uses a temporary
+database. `cargo test --locked -p adapters --test review` also verifies
+restore, partial completion, uncertainty, missing WDL, invalid evidence
+links, failed refresh and changed builds.
+
 ### Suite coverage
 - Replay PGN including branches, underpromotion, en passant, both castlings, repetition and illegal tokens. Property-test replay/undo and SAN round trips.
 - Fake UCI transcript handles black-to-move scores, mate, missing MultiPV, stale bestmove and timeout. Real local engine smoke checks legality, no brittle exact score.

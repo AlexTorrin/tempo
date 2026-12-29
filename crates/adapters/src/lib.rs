@@ -5,6 +5,8 @@ mod backup;
 mod browse;
 mod cache;
 mod export;
+mod reviews;
+pub use reviews::{Ply, Report};
 mod store;
 mod workspace;
 
@@ -71,7 +73,7 @@ mod tests {
             .fetch_one(&library.0)
             .await
             .unwrap();
-        assert_eq!(version, 4);
+        assert_eq!(version, 5);
         sqlx::query("UPDATE _sqlx_migrations SET checksum=x'00' WHERE version=1")
             .execute(&library.0)
             .await

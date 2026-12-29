@@ -78,9 +78,68 @@ pub struct Request {
 
 #[derive(Debug)]
 pub struct Run {
+    compatibility: String,
     pub id: i64,
     pub evidence: Evidence,
     pub cached: bool,
+}
+
+impl Run {
+    pub fn compatibility(&self) -> &str {
+        &self.compatibility
+    }
+}
+
+/// Revalidate ordered, integrity-checked cache rows against the requests
+/// of one comparison, without needing the original executable on disk.
+pub struct Replay {
+    files: Vec<[u8; 32]>,
+    settings: Settings,
+    rows: std::vec::IntoIter<(i64, String, String)>,
+}
+
+type Compatibility<'a> = (&'a str, &'a str, Vec<[u8; 32]>, Settings, String);
+
+impl Replay {
+    pub fn new(rows: Vec<(i64, String, String)>) -> Result<Self, Error> {
+        let (_, key, _) = rows.first().ok_or(Error::Incomplete)?;
+        let (_, _, files, settings, _): Compatibility =
+            serde_json::from_str(key).map_err(|_| Error::Storage)?;
+        settings.validate()?;
+        if !(1..=3).contains(&files.len()) {
+            return Err(Error::Storage);
+        }
+        Ok(Self {
+            files,
+            settings,
+            rows: rows.into_iter(),
+        })
+    }
+
+    pub fn next_run(&mut self, request: Request) -> Result<Run, Error> {
+        let (id, key, value) = self.rows.next().ok_or(Error::Incomplete)?;
+        let candidates: Vec<_> = request.candidates.iter().map(String::as_str).collect();
+        let job = Job::new(
+            &request.line,
+            request.nodes,
+            &candidates,
+            self.settings.multipv,
+        )?;
+        if key != compatibility(&self.files, self.settings, &job)? {
+            return Err(Error::Storage);
+        }
+        let evidence = decode(&value, self.settings, &job).ok_or(Error::Storage)?;
+        Ok(Run {
+            id,
+            compatibility: key,
+            evidence,
+            cached: true,
+        })
+    }
+
+    pub fn finished(&self) -> bool {
+        self.rows.len() == 0
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -97,7 +156,7 @@ struct Ticket {
 
 #[derive(Clone)]
 pub struct Queue {
-    pinned: bool,
+    pin: Option<Vec<[u8; 32]>>,
     interactive: mpsc::Sender<Ticket>,
     background: mpsc::Sender<Ticket>,
     threads: u32,
@@ -107,7 +166,20 @@ pub struct Queue {
 impl Queue {
     /// Multi-search comparisons require a stable installation across tickets.
     pub fn is_pinned(&self) -> bool {
-        self.pinned
+        self.pin.is_some()
+    }
+
+    /// A completed comparison may satisfy another pass only on the same build.
+    pub fn matches_run(&self, run: &Run, settings: Settings) -> bool {
+        let Some(pin) = &self.pin else {
+            return false;
+        };
+        let Ok((_, _, files, stored, _)) =
+            serde_json::from_str::<Compatibility>(&run.compatibility)
+        else {
+            return false;
+        };
+        pin == &files && settings == stored
     }
 
     /// Pin the trusted selection until the user explicitly replaces it.
@@ -149,10 +221,14 @@ impl Queue {
         }
         let (interactive, foreground) = mpsc::channel(16);
         let (background, backlog) = mpsc::channel(16);
-        let pinned = pin.is_some();
-        tokio::spawn(dispatch((installation, pin), cache, foreground, backlog));
+        tokio::spawn(dispatch(
+            (installation, pin.clone()),
+            cache,
+            foreground,
+            backlog,
+        ));
         Ok(Self {
-            pinned,
+            pin,
             interactive,
             background,
             threads,
@@ -279,25 +355,15 @@ async fn analyze(
     let candidates: Vec<_> = request.candidates.iter().map(String::as_str).collect();
     let settings = request.settings;
     let job = Job::new(&request.line, request.nodes, &candidates, settings.multipv)?;
-    let key = serde_json::to_string(&(
-        "stockfish-exact-v2",
-        "standard-v1",
-        &files,
-        settings,
-        &job.commands,
-    ))
-    .map_err(|_| Error::Storage)?;
+    let key = compatibility(&files, settings, &job)?;
     check(cancel)?;
     if !request.refresh
         && let Some((id, value)) = cache.latest(&key).await?
-        && let Ok(evidence) = serde_json::from_str::<Evidence>(&value)
-        && evidence.engine.settings == settings
-        && (1..=2).contains(&evidence.engine.attempts)
-        && evidence.engine.name.split_whitespace().next() == Some("Stockfish")
-        && job.accepts(&evidence)
+        && let Some(evidence) = decode(&value, settings, &job)
     {
         check(cancel)?;
         return Ok(Run {
+            compatibility: key,
             id,
             evidence,
             cached: true,
@@ -317,10 +383,36 @@ async fn analyze(
     }
     check(cancel)?;
     let value = serde_json::to_string(&evidence).map_err(|_| Error::Storage)?;
-    let id = cache.append(Completed { key, value }).await?;
+    let id = cache
+        .append(Completed {
+            key: key.clone(),
+            value,
+        })
+        .await?;
     Ok(Run {
+        compatibility: key,
         id,
         evidence,
         cached: false,
     })
+}
+
+fn compatibility(files: &[[u8; 32]], settings: Settings, job: &Job<'_>) -> Result<String, Error> {
+    serde_json::to_string(&(
+        "stockfish-exact-v2",
+        "standard-v1",
+        files,
+        settings,
+        &job.commands,
+    ))
+    .map_err(|_| Error::Storage)
+}
+
+fn decode(value: &str, settings: Settings, job: &Job<'_>) -> Option<Evidence> {
+    let evidence: Evidence = serde_json::from_str(value).ok()?;
+    (evidence.engine.settings == settings
+        && (1..=2).contains(&evidence.engine.attempts)
+        && evidence.engine.name.split_whitespace().next() == Some("Stockfish")
+        && job.accepts(&evidence))
+    .then_some(evidence)
 }

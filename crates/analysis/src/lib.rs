@@ -1,4 +1,4 @@
-//! Review a single legal ply using verified, comparable Stockfish runs.
+//! Review legal plies using verified, comparable Stockfish runs.
 #![forbid(unsafe_code)]
 
 use engine::{CancellationToken, Error, Priority, Queue, Request, Run, Score, Variation, Wdl};
@@ -7,6 +7,47 @@ use engine::{CancellationToken, Error, Priority, Queue, Request, Run, Score, Var
 mod tests;
 
 pub const CLASSIFIER: &str = "tempo-wdl-v1";
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Coverage {
+    pub verified: usize,
+    pub total: usize,
+}
+
+impl Coverage {
+    pub fn count(&mut self, review: Option<&Review>) {
+        self.total += 1;
+        if let Some(Assessment::Verified { .. }) = review.map(|r| &r.assessment) {
+            self.verified += 1;
+        }
+    }
+}
+
+pub enum Pass {
+    Quick,
+    Deep { bookmarks: Vec<i64> },
+    Refresh { node: i64 },
+}
+
+impl Pass {
+    pub fn selects(&self, node: i64, previous: Option<&Review>, budget: u64) -> bool {
+        let deeper = previous.is_none_or(|r| r.budget() < budget);
+        match self {
+            Self::Quick => deeper,
+            Self::Refresh { node: target } => *target == node,
+            Self::Deep { bookmarks } => {
+                deeper
+                    && (bookmarks.contains(&node)
+                        || matches!(
+                            previous.map(|r| &r.assessment),
+                            Some(
+                                Assessment::Uncertain | Assessment::Verified { loss_bp: 501.., .. }
+                            )
+                        ))
+            }
+        }
+    }
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Grade {
@@ -33,6 +74,7 @@ pub struct WhiteSample {
 
 #[derive(Debug)]
 pub struct Review {
+    budget: u64,
     pub root: Run,
     pub constrained: Option<Run>,
     /// Zero-based index in the constrained run if present, otherwise the root.
@@ -42,6 +84,12 @@ pub struct Review {
     pub assessment: Assessment,
     pub before: WhiteSample,
     pub after: Option<WhiteSample>,
+}
+
+impl Review {
+    pub fn budget(&self) -> u64 {
+        self.budget
+    }
 }
 
 fn classify(best: Option<Wdl>, played: Option<Wdl>, top: bool) -> Assessment {
@@ -90,13 +138,42 @@ fn find(lines: &[Variation], played: &str) -> Option<usize> {
 pub async fn review(
     queue: &Queue,
     priority: Priority,
-    mut request: Request,
+    request: Request,
     played: &str,
     cancel: &CancellationToken,
 ) -> Result<Review, Error> {
     if !queue.is_pinned() {
         return Err(Error::Executable);
     }
+    compare(request, played, |req| queue.submit(priority, req, cancel)).await
+}
+
+pub async fn replay(
+    line: chess_core::GameLine,
+    nodes: u64,
+    played: &str,
+    mut runs: engine::Replay,
+) -> Result<Review, Error> {
+    let request = Request {
+        line,
+        nodes,
+        ..Request::default()
+    };
+    let result = compare(request, played, |req| {
+        std::future::ready(runs.next_run(req))
+    })
+    .await?;
+    if !runs.finished() {
+        return Err(Error::Storage);
+    }
+    Ok(result)
+}
+
+async fn compare<F: Future<Output = Result<Run, Error>>>(
+    mut request: Request,
+    played: &str,
+    mut submit: impl FnMut(Request) -> F,
+) -> Result<Review, Error> {
     if !request.candidates.is_empty() {
         return Err(Error::Candidates);
     }
@@ -106,14 +183,15 @@ pub async fn review(
     let forced = request.line.current().legal_moves().len() == 1;
     let mut child = request.line.clone();
     let played = child.play_uci(played).map_err(|_| Error::Candidates)?.uci;
-    let root = queue.submit(priority, request.clone(), cancel).await?;
+    let budget = request.nodes;
+    let root = submit(request.clone()).await?;
     let lines = &root.evidence.iteration.lines;
     let (constrained, played_index) = match find(lines, &played) {
         Some(index) => (None, index),
         None => {
             let mut candidate = request.clone();
             candidate.candidates.push(played);
-            (Some(queue.submit(priority, candidate, cancel).await?), 0)
+            (Some(submit(candidate).await?), 0)
         }
     };
     let source = constrained.as_ref().unwrap_or(&root);
@@ -127,9 +205,10 @@ pub async fn review(
         None
     } else {
         request.line = child;
-        Some(queue.submit(priority, request, cancel).await?)
+        Some(submit(request).await?)
     };
     Ok(Review {
+        budget,
         before: sample(&root),
         after: resulting.as_ref().map(sample),
         root,

@@ -10,7 +10,7 @@ impl Library {
     }
 }
 
-fn checksum(key: &str, value: &str) -> Vec<u8> {
+pub(crate) fn checksum(key: &str, value: &str) -> Vec<u8> {
     Sha256::new()
         .chain_update(key)
         .chain_update([0])

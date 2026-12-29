@@ -3,7 +3,7 @@
 
 mod queue;
 mod search;
-pub use queue::{Cache, Completed, Installation, Priority, Queue, Request, Run};
+pub use queue::{Cache, Completed, Installation, Priority, Queue, Replay, Request, Run};
 use search::Job;
 pub use search::{Evidence, Iteration, Score, Variation, Wdl, search};
 use std::{path::Path, process::Stdio, time::Duration};
