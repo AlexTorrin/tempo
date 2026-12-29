@@ -219,6 +219,9 @@ async fn replace(db: &mut Db, expected: i64, board: i64) -> Result<(), Error> {
          INSERT INTO main.engine_runs SELECT * FROM snapshot.engine_runs;
          DELETE FROM main.workspace;
          DELETE FROM main.memberships;
+         DELETE FROM main.account_games;
+         DELETE FROM main.accounts;
+         DELETE FROM main.online_games;
          DELETE FROM main.review_nodes;
          DELETE FROM main.nodes;
          DELETE FROM main.positions;
@@ -230,6 +233,9 @@ async fn replace(db: &mut Db, expected: i64, board: i64) -> Result<(), Error> {
 BEGIN SELECT RAISE(ABORT, 'immutable import'); END;
          INSERT INTO main.imports SELECT * FROM snapshot.imports;
          INSERT INTO main.games SELECT * FROM snapshot.games;
+         INSERT INTO main.accounts SELECT * FROM snapshot.accounts;
+         INSERT INTO main.online_games SELECT * FROM snapshot.online_games;
+         INSERT INTO main.account_games SELECT * FROM snapshot.account_games;
          INSERT INTO main.records SELECT * FROM snapshot.records;
          INSERT INTO main.positions SELECT * FROM snapshot.positions;
          INSERT INTO main.nodes SELECT * FROM snapshot.nodes;

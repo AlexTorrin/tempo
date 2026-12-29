@@ -59,6 +59,12 @@ Planned verification slices (parent acceptance remains unchanged):
 ## 03A · Online import
 Implement per-account adapters and manual refresh for both platforms. Fixture with two accounts on one host and shared game imports once with both perspectives.
 
+Planned verification slices (parent acceptance remains unchanged):
+
+1. Validate one finished PGN per external game through game-library and persist platform identities, immutable sources and account perspectives atomically. Exercise overlapping accounts, collisions, restart and backup restore.
+2. Implement bounded Lichess user exports and Chess.com monthly archive adapters. Test finished-only filtering, account isolation, host serialization, overlap, cancellation, offline mode, retries and durable per-account checkpoints against local HTTP fixtures.
+3. Connect account management and explicit manual refresh to generated IPC and localized desktop UI. Demonstrate both platforms, shared perspectives, offline behavior and recoverable errors through the desktop bridge.
+
 ## 03B · Background sync
 Schedule resumable sync and automatic analysis. Offline toggle stops network. Interrupted archive resumes without duplicates or cursor loss.
 

@@ -3,7 +3,7 @@ use game_library::{Decision, Game, Identity, Import, LibraryStore, Record, Saved
 use sha2::{Digest, Sha256};
 use sqlx::{Error, SqliteConnection as Db, query, query_as, query_scalar};
 
-fn digest(text: &str) -> Vec<u8> {
+pub(crate) fn digest(text: &str) -> Vec<u8> {
     Sha256::digest(text.as_bytes()).to_vec()
 }
 
@@ -19,7 +19,8 @@ use crate::Summary;
 
 pub(crate) async fn summary(db: &mut Db) -> Result<Summary, Error> {
     let (revision, games, studies) = query_as(
-        "SELECT (SELECT coalesce(max(id),0) FROM imports) + (SELECT revision FROM collection_state),
+        "SELECT (SELECT coalesce(max(id),0) FROM imports) + (SELECT revision FROM collection_state)
+         + (SELECT coalesce(max(id),0) FROM account_games),
          count(*) FILTER(WHERE kind='game'), count(*) FILTER(WHERE kind='study') FROM games",
     )
     .fetch_one(db)
@@ -54,7 +55,9 @@ impl Library {
         }
         let raw = import.batch().source;
         let existing: Option<i64> = query_scalar(
-            "SELECT id FROM imports WHERE format=? AND digest=? AND raw=? AND label=?",
+            "SELECT id FROM imports WHERE format=? AND digest=? AND raw=? AND label=?
+             AND NOT EXISTS(SELECT 1 FROM records r JOIN online_games o USING(game_id)
+                            WHERE r.import_id=imports.id)",
         )
         .bind(import.format().name())
         .bind(digest(raw))
@@ -80,7 +83,7 @@ impl Library {
             let item = if existing.is_some() {
                 previous(&mut tx, id, ordinal, record).await?
             } else {
-                insert_record(&mut tx, id, ordinal, offset, record).await?
+                insert_record(&mut tx, id, ordinal, offset, record, None).await?
             };
             saved.push(item);
             offset += record.raw.len();
@@ -127,16 +130,20 @@ async fn previous(
     })
 }
 
-async fn insert_record(
+pub(crate) async fn insert_record(
     db: &mut Db,
     import_id: i64,
     ordinal: usize,
     offset: usize,
     record: &Record<'_>,
+    online_id: Option<i64>,
 ) -> Result<Saved, Error> {
     let (game_id, decision, tags, ply, problem) = match &record.parsed {
         Ok(game) => {
-            let (id, decision) = resolve(db, game, record.raw).await?;
+            let (id, decision) = match online_id {
+                Some(id) => (id, Decision::Duplicate),
+                None => resolve(db, game, record.raw).await?,
+            };
             (
                 Some(id),
                 decision,
@@ -175,7 +182,8 @@ async fn insert_record(
 async fn resolve(db: &mut Db, game: &Game, raw: &str) -> Result<(i64, Decision), Error> {
     let exact: Option<(i64, Option<i64>)> = query_as(
         "SELECT g.id,g.ambiguous_with FROM records r JOIN imports i ON i.id=r.import_id
-         JOIN games g ON g.id=r.game_id WHERE r.digest=? AND substr(i.raw,r.byte_start+1,r.byte_len)=?"
+         JOIN games g ON g.id=r.game_id WHERE r.digest=? AND substr(i.raw,r.byte_start+1,r.byte_len)=?
+         AND NOT EXISTS(SELECT 1 FROM online_games WHERE game_id=g.id)"
     ).bind(digest(raw)).bind(raw.as_bytes()).fetch_optional(&mut *db).await?;
     if let Some((id, candidate)) = exact {
         return Ok((
@@ -188,7 +196,8 @@ async fn resolve(db: &mut Db, game: &Game, raw: &str) -> Result<(i64, Decision),
     let key = Identity::of(game);
     let candidates: Vec<(i64, String)> = query_as(
         "SELECT id,context FROM games WHERE kind=? AND white=? AND black=? AND played_on=?
-         AND root_fen=? AND moves=? AND result=? ORDER BY id LIMIT 2",
+         AND root_fen=? AND moves=? AND result=?
+         AND NOT EXISTS(SELECT 1 FROM online_games WHERE game_id=games.id) ORDER BY id LIMIT 2",
     )
     .bind(key.kind())
     .bind(&key.white)
@@ -206,28 +215,36 @@ async fn resolve(db: &mut Db, game: &Game, raw: &str) -> Result<(i64, Decision),
         }
     }
     let conflict = candidates.first().map(|(id, _)| *id);
-    let id = query(
-        "INSERT INTO games(kind,white,black,played_on,root_fen,moves,result,context,ambiguous_with)
-        VALUES(?,?,?,?,?,?,?,?,?)",
-    )
-    .bind(key.kind())
-    .bind(key.white)
-    .bind(key.black)
-    .bind(key.date)
-    .bind(key.root)
-    .bind(key.moves)
-    .bind(key.result)
-    .bind(serde_json::json!(key.context).to_string())
-    .bind(conflict)
-    .execute(db)
-    .await?
-    .last_insert_rowid();
+    let id = insert_game(db, &key, conflict).await?;
     Ok((
         id,
         conflict.map_or(Decision::Created, |candidate| Decision::Ambiguous {
             candidate,
         }),
     ))
+}
+
+pub(crate) async fn insert_game(
+    db: &mut Db,
+    key: &Identity,
+    conflict: Option<i64>,
+) -> Result<i64, Error> {
+    Ok(query(
+        "INSERT INTO games(kind,white,black,played_on,root_fen,moves,result,context,ambiguous_with)
+        VALUES(?,?,?,?,?,?,?,?,?)",
+    )
+    .bind(key.kind())
+    .bind(&key.white)
+    .bind(&key.black)
+    .bind(&key.date)
+    .bind(&key.root)
+    .bind(&key.moves)
+    .bind(&key.result)
+    .bind(serde_json::json!(key.context).to_string())
+    .bind(conflict)
+    .execute(db)
+    .await?
+    .last_insert_rowid())
 }
 
 async fn position(db: &mut Db, fen: &str) -> Result<i64, Error> {

@@ -215,6 +215,17 @@ and checks a fresh ID, restore and a pre-move jump from a hypothesis.
 Playwright checks both jumps at 360 px; Vitest checks missing WDL,
 uncertainty, failed refresh, retry and late responses.
 
+### 03A.1 · Online game storage
+
+Run `cargo test --locked -p adapters --test online -- --nocapture` locally.
+Two SQLite pools import the same Lichess fixture for Alice and BOB, then
+repeat both imports. Check the printed game ID, White and Black perspectives
+and two original PGNs after adding a different annotation and restoring a
+backup. The test verifies independent Chess.com and case-sensitive game IDs
+before restore. The other fixtures reject unfinished, illegal, oversized,
+multi-game and unrelated input, roll back a failed link, retry successfully
+and refuse changed moves under the same ID. No network or real account needed.
+
 ### Suite coverage
 - Replay PGN including branches, underpromotion, en passant, both castlings, repetition and illegal tokens. Property-test replay/undo and SAN round trips.
 - Fake UCI transcript handles black-to-move scores, mate, missing MultiPV, stale bestmove and timeout. Real local engine smoke checks legality, no brittle exact score.

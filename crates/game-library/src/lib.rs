@@ -2,6 +2,7 @@
 mod browse;
 mod export;
 mod input;
+mod online;
 mod replay;
 mod storage;
 mod workspace;
@@ -11,6 +12,7 @@ pub use browse::{
     Search,
 };
 pub use export::{ExportNode, export_pgn, restore_line_comments};
+pub use online::{OnlineError, OnlineGame, OnlineStore, Perspective, Platform};
 pub use storage::{Decision, Format, Identity, Import, LibraryStore, Saved};
 pub use workspace::{
     BoardAction, BoardNotice, BoardPosition, BoardState, BoardStep, BoardView, Hypothesis, NodeRef,
