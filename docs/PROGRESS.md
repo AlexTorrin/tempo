@@ -4,6 +4,8 @@ Current state: 01A and 01B.1–01B.3 passed locally. The library persists collec
 
 Workflow update (post-01A): AGENTS.md, TASKS.md and CONTINUE.md require a scoped local commit after each verified task or slice. `CARGO_NET_OFFLINE=true just check` passed (33 Rust, 3 Vitest, 2 Playwright and native restart). The pending 01A.3 and 01A.4 work was committed together as `0181042` with pre-commit enabled. No push. Next: 01B.
 
+WORKFLOW (post-01B.3): AGENTS.md now explicitly requires a successful local commit and status verification before reporting completion, including documentation-only work. A failed gate leaves the task open. Compared the rule with TASKS.md and CONTINUE.md; `CARGO_NET_OFFLINE=true just check` passed. No runtime changes. Next: 01B.4.
+
 Repository baseline after 01A.1: initialized local Git on `main` and installed the pre-commit hook with `pnpm hooks`. `CARGO_NET_OFFLINE=true just check` passed in the initialized repository. Earlier notes about missing Git metadata describe the pre-initialization workspace.
 
 Append one row per attempt. Keep the current state above accurate.
