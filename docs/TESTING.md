@@ -122,6 +122,16 @@ keyboard cancellation and renewed confirmation. Adapter tests also cover
 missing files, symlinks on Unix, incompatible versions, malformed data,
 stale confirmations from another pool and rollback.
 
+### 02A.1 Stockfish startup
+
+Run `cargo run --locked -p engine --example probe -- /usr/games/stockfish`
+with the absolute path to a trusted local Stockfish installation. Expect its
+reported name, one thread, 16 MiB hash, MultiPV 1 and one attempt. Repeat
+with `stockfish` as a relative path: expect `Executable` and a nonzero exit.
+`cargo test --locked -p engine` uses temporary Unix processes to exercise
+negotiation, invalid ranges, output limits, stale replies, crash recovery,
+shutdown and timeouts without requiring Stockfish on CI.
+
 ### Suite coverage
 - Replay PGN including branches, underpromotion, en passant, both castlings, repetition and illegal tokens. Property-test replay/undo and SAN round trips.
 - Fake UCI transcript handles black-to-move scores, mate, missing MultiPV, stale bestmove and timeout. Real local engine smoke checks legality, no brittle exact score.

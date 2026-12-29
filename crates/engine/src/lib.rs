@@ -1,0 +1,209 @@
+//! Stockfish startup supervision. A successful probe is capability data only.
+#![forbid(unsafe_code)]
+
+use std::{path::Path, process::Stdio, time::Duration};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    process::{Child, ChildStdout, Command},
+    time::timeout,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Settings {
+    pub threads: u32,
+    pub hash_mib: u32,
+    pub multipv: u32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            threads: 1,
+            hash_mib: 16,
+            multipv: 1,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Probe {
+    pub name: String,
+    pub settings: Settings,
+    pub attempts: u8,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Error {
+    Executable,
+    Limits,
+    Unsupported,
+    Protocol,
+    Exit,
+    Timeout,
+    Cleanup,
+}
+
+impl From<std::io::Error> for Error {
+    fn from(_: std::io::Error) -> Self {
+        Self::Exit
+    }
+}
+
+/// Run a trusted executable selected by the user. Requires a Tokio runtime
+/// with I/O and time enabled. Path checks cannot establish binary provenance.
+pub async fn probe(path: &Path, settings: Settings) -> Result<Probe, Error> {
+    supervise(path, settings, Duration::from_secs(5)).await
+}
+
+async fn supervise(path: &Path, settings: Settings, deadline: Duration) -> Result<Probe, Error> {
+    if !(1..=16).contains(&settings.threads)
+        || !(1..=512).contains(&settings.hash_mib)
+        || !(1..=8).contains(&settings.multipv)
+    {
+        return Err(Error::Limits);
+    }
+    if !path.is_absolute() || !path.is_file() {
+        return Err(Error::Executable);
+    }
+    let path = path.canonicalize().map_err(|_| Error::Executable)?;
+    for attempts in 1..=2 {
+        let mut child = Command::new(&path)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|_| Error::Executable)?;
+        let result = timeout(deadline, exchange(&mut child, settings))
+            .await
+            .unwrap_or(Err(Error::Timeout));
+        if result.is_err() && child.id().is_some() {
+            child.kill().await.map_err(|_| Error::Cleanup)?;
+        }
+        match result {
+            Err(Error::Exit | Error::Timeout) if attempts == 1 => continue,
+            other => {
+                return other.map(|name| Probe {
+                    name,
+                    settings,
+                    attempts,
+                });
+            }
+        }
+    }
+    unreachable!("second attempt always returns")
+}
+
+async fn exchange(child: &mut Child, settings: Settings) -> Result<String, Error> {
+    let mut input = child.stdin.take().ok_or(Error::Exit)?;
+    let mut output = BufReader::new(child.stdout.take().ok_or(Error::Exit)?);
+    let mut remaining = 512;
+    input.write_all(b"uci\n").await?;
+    let mut hello = Hello::default();
+    loop {
+        let line = next_line(&mut output, &mut remaining).await?;
+        if line == "uciok" {
+            break;
+        }
+        hello.parse(&line)?;
+    }
+    let name = hello.name.ok_or(Error::Unsupported)?;
+    for ((key, value), range) in OPTIONS
+        .into_iter()
+        .zip([settings.threads, settings.hash_mib, settings.multipv])
+        .zip(hello.ranges)
+    {
+        let (min, max) = range.ok_or(Error::Unsupported)?;
+        if !(min..=max).contains(&value) {
+            return Err(Error::Unsupported);
+        }
+        input
+            .write_all(format!("setoption name {key} value {value}\n").as_bytes())
+            .await?;
+    }
+    input.write_all(b"isready\n").await?;
+    loop {
+        let line = next_line(&mut output, &mut remaining).await?;
+        if line == "readyok" {
+            break;
+        }
+        if !line.starts_with("info string ") && !line.is_empty() {
+            return Err(Error::Protocol);
+        }
+    }
+    input.write_all(b"quit\n").await?;
+    drop(input);
+    if !child.wait().await?.success() {
+        return Err(Error::Exit);
+    }
+    Ok(name)
+}
+
+async fn next_line(
+    output: &mut BufReader<ChildStdout>,
+    remaining: &mut usize,
+) -> Result<String, Error> {
+    *remaining = remaining.checked_sub(1).ok_or(Error::Protocol)?;
+    let mut bytes = Vec::new();
+    output.take(8193).read_until(b'\n', &mut bytes).await?;
+    if bytes.is_empty() {
+        return Err(Error::Exit);
+    }
+    if bytes.len() > 8192 || !bytes.ends_with(b"\n") {
+        return Err(Error::Protocol);
+    }
+    let text = std::str::from_utf8(&bytes).map_err(|_| Error::Protocol)?;
+    Ok(text.trim().to_owned())
+}
+
+const OPTIONS: [&str; 3] = ["Threads", "Hash", "MultiPV"];
+
+#[derive(Default)]
+struct Hello {
+    name: Option<String>,
+    ranges: [Option<(u32, u32)>; 3],
+}
+
+impl Hello {
+    fn parse(&mut self, line: &str) -> Result<(), Error> {
+        if let Some(name) = line.strip_prefix("id name ") {
+            if name.split_whitespace().next() != Some("Stockfish")
+                || name.chars().any(char::is_control)
+            {
+                return Err(Error::Unsupported);
+            }
+            if self.name.replace(name.to_owned()).is_some() {
+                return Err(Error::Protocol);
+            }
+        } else if let Some(option) = line.strip_prefix("option name ") {
+            self.option(option)?;
+        } else if line == "readyok" || line.starts_with("bestmove") {
+            return Err(Error::Protocol);
+        }
+        Ok(())
+    }
+
+    fn option(&mut self, option: &str) -> Result<(), Error> {
+        let Some((key, definition)) = option.split_once(" type ") else {
+            return Err(Error::Protocol);
+        };
+        let Some(index) = OPTIONS.iter().position(|&k| k == key) else {
+            return Ok(());
+        };
+        let tokens: Vec<_> = definition.split_whitespace().collect();
+        let ["spin", "default", default, "min", min, "max", max] = tokens.as_slice() else {
+            return Err(Error::Protocol);
+        };
+        let number = |s: &str| s.parse::<u32>().map_err(|_| Error::Protocol);
+        let (min, max) = (number(min)?, number(max)?);
+        if !(min..=max).contains(&number(default)?)
+            || self.ranges[index].replace((min, max)).is_some()
+        {
+            return Err(Error::Protocol);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests;

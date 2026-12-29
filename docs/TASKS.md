@@ -39,6 +39,13 @@ Planned verification slices (parent acceptance remains unchanged):
 ## 02A · Stockfish
 Supervise UCI, select binary, manage budgets and cached runs. Preempt background jobs. An engine crash preserves the game and shows retry.
 
+Planned verification slices (parent acceptance remains unchanged):
+
+1. Probe a trusted, explicitly selected local Stockfish executable from Rust. Negotiate bounded Threads, Hash and MultiPV, require readiness and clean shutdown, supervise timeouts and crashes with a bounded retry. Exercise real and scripted processes.
+2. Search legal roots with history, terminal checks, node limits and candidate constraints. Validate complete MultiPV iterations, scores and lines, stop and drain bestmove; cover stale output, cancellation and real-engine legality.
+3. Schedule interactive and background runs with preemption and aggregate resource limits. Migrate versioned evidence storage and verify compatible cache hits and invalidation.
+4. Wire trusted native selection, budgets and analysis through generated IPC and localized desktop UI. Demonstrate crash recovery and retry without losing the open game.
+
 ## 02B · Move review
 Implement ENGINE_ANALYSIS grading, graph, per-side coverage and jump to critical moments. Re-evaluate one node without deleting the prior run. No score for unverified moves.
 
