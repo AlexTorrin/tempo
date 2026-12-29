@@ -3,7 +3,7 @@ import { Library, Settings2, Moon, Sun, ChessKnight } from "lucide-react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { text } from "../shared/i18n";
 import { Settings } from "../pages/settings";
-import { EmptyLibrary } from "./EmptyLibrary";
+import { Games, useLibrary } from "../pages/games";
 
 const narrow = window.matchMedia("(max-width: 720px)");
 function subscribe(update: () => void) {
@@ -12,6 +12,7 @@ function subscribe(update: () => void) {
 }
 
 export function App() {
+  const library = useLibrary();
   const compact = useSyncExternalStore(subscribe, () => narrow.matches);
   const [settings, setSettings] = useState(false);
   const [dark, setDark] = useState(
@@ -50,7 +51,7 @@ export function App() {
           {dark ? <Sun aria-hidden /> : <Moon aria-hidden />}
         </button>
       </header>
-      {settings ? <Settings /> : <EmptyLibrary />}
+      {settings ? <Settings /> : <Games library={library} />}
     </main>
   );
   return (

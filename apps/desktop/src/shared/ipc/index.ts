@@ -1,4 +1,28 @@
-import { commands, type AppInfo } from "./generated";
+import { commands, type AppInfo, type Source } from "./generated";
 
-export type { AppInfo };
+export type { AppInfo, Source };
+export type { InputKind, LibraryReply } from "./generated";
 export const getAppInfo = commands.get_app_info;
+
+const session = crypto.randomUUID();
+export async function localLibrary(revision: string, source: Source | null) {
+  const request = crypto.randomUUID();
+  const reply = await commands.local_library({
+    session,
+    request,
+    revision,
+    source,
+  });
+  if (reply.session !== session || reply.request !== request)
+    throw new Error("Unmatched reply");
+  return reply;
+}
+
+// Only the explicitly selected browser File is available. Preserve BOM and CRLF.
+export async function selectedPgn(file: File): Promise<Source> {
+  if (file.size > 4 * 1024 * 1024) throw new RangeError();
+  const raw = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+    await file.arrayBuffer(),
+  );
+  return { kind: "Pgn", label: file.name, raw };
+}

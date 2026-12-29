@@ -1,0 +1,226 @@
+import { useEffect, useRef, useState } from "react";
+import { FileUp, HardDrive, Import, X } from "lucide-react";
+import { text } from "../../shared/i18n";
+import {
+  localLibrary,
+  selectedPgn,
+  type InputKind,
+  type LibraryReply,
+  type Source,
+} from "../../shared/ipc";
+
+const hints = { Pgn: text.pgnHint, Fen: text.fenHint, Manual: text.manualHint };
+const samples = {
+  Pgn: "1. e4 e5 2. Nf3 Nc6 *",
+  Fen: "7k/8/8/8/8/8/8/7K b - - 0 42",
+  Manual: "e4 e5 Nf3 Nc6",
+};
+
+export function useLibrary() {
+  const [reply, setReply] = useState<LibraryReply>();
+  const [failure, setFailure] = useState("");
+  const [pending, setPending] = useState(true);
+  const [kind, setKind] = useState<InputKind>("Pgn");
+  const [drafts, setDrafts] = useState({ Pgn: "", Fen: "", Manual: "" });
+  const [file, setFile] = useState<Source>();
+  const [report, setReport] = useState("");
+  const generation = useRef(0);
+
+  async function send(source: Source | null, revision: string) {
+    const active = ++generation.current;
+    setPending(true);
+    setFailure("");
+    setReport("");
+    try {
+      const result = await localLibrary(revision, source);
+      if (active !== generation.current) return;
+      setReply(result);
+      setReport(source?.label ?? "");
+    } catch {
+      if (active === generation.current) setFailure(text.failed);
+    } finally {
+      if (active === generation.current) setPending(false);
+    }
+  }
+  useEffect(() => {
+    void send(null, "0");
+    return () => {
+      generation.current++;
+    };
+  }, []);
+
+  function reset() {
+    if (reply) setFailure("");
+    setReport("");
+  }
+  async function choose(selected: File) {
+    reset();
+    setPending(true);
+    try {
+      setFile(await selectedPgn(selected));
+    } catch {
+      setFailure(text.fileError);
+    } finally {
+      setPending(false);
+    }
+  }
+  function submit(raw: string) {
+    if (!reply) return void send(null, "0");
+    const source =
+      kind === "Pgn" && file ? file : { kind, label: text[kind], raw };
+    void send(source, reply.revision);
+  }
+  return {
+    reply,
+    failure,
+    pending,
+    kind,
+    report,
+    choose,
+    submit,
+    file: kind === "Pgn" ? file : undefined,
+    remove: () => {
+      reset();
+      setFile(undefined);
+    },
+    changeKind: (next: InputKind) => {
+      reset();
+      setKind(next);
+    },
+    draft: drafts[kind],
+    edit: (value: string) => {
+      reset();
+      setDrafts({ ...drafts, [kind]: value });
+    },
+  };
+}
+
+type Model = ReturnType<typeof useLibrary>;
+
+function Editor({ library: l }: { library: Model }) {
+  const picker = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <div role="group" aria-label={text.format} className="formats">
+        {(["Pgn", "Fen", "Manual"] as const).map((kind) => (
+          <button
+            type="button"
+            key={kind}
+            aria-pressed={kind === l.kind}
+            onClick={() => l.changeKind(kind)}
+          >
+            {text[kind]}
+          </button>
+        ))}
+      </div>
+      <label htmlFor="notation">{hints[l.kind]}</label>
+      {l.file ? (
+        <div className="file">
+          {l.file.label}
+          <button type="button" aria-label={text.remove} onClick={l.remove}>
+            <X aria-hidden />
+          </button>
+        </div>
+      ) : (
+        <textarea
+          key={l.kind}
+          id="notation"
+          name="notation"
+          rows={5}
+          spellCheck={false}
+          value={l.draft}
+          placeholder={samples[l.kind]}
+          onChange={(event) => l.edit(event.target.value)}
+        />
+      )}
+      {l.kind === "Pgn" && !l.file && (
+        <>
+          <input
+            hidden
+            ref={picker}
+            type="file"
+            accept=".pgn"
+            onChange={(event) => {
+              const selected = event.target.files?.[0];
+              if (selected) void l.choose(selected);
+              event.target.value = "";
+            }}
+          />
+          <button
+            className="choose"
+            type="button"
+            onClick={() => picker.current?.click()}
+          >
+            <FileUp aria-hidden />
+            {text.choose}
+          </button>
+        </>
+      )}
+    </>
+  );
+}
+
+function Report({ reply, label }: { reply: LibraryReply; label: string }) {
+  if (reply.notice !== "Ready") return <p role="alert">{text[reply.notice]}</p>;
+  return (
+    <section className="report" aria-label={text.report}>
+      <h3>
+        {text.report} · {label}
+      </h3>
+      <ol>
+        {reply.rows.map((row) => (
+          <li key={row.ordinal} className={row.ply === null ? "" : "rejected"}>
+            {text.record} {row.ordinal}
+            {row.ply ? ` · ${text.ply} ${row.ply}` : ""} — {text[row.outcome]}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Totals({ reply }: { reply?: LibraryReply }) {
+  if (!reply) return null;
+  return (
+    <div className="totals">
+      {reply.games === "0" && reply.studies === "0"
+        ? text.empty
+        : `${text.totals}: ${reply.games} · ${text.studies}: ${reply.studies}`}
+    </div>
+  );
+}
+
+export function Games({ library: l }: { library: Model }) {
+  return (
+    <div className="games">
+      <div className="overview">
+        <Totals reply={l.reply} />
+        <span>
+          <HardDrive size={16} aria-hidden />
+          {text.local}
+        </span>
+      </div>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          const raw = new FormData(event.currentTarget).get("notation");
+          l.submit(typeof raw === "string" ? raw : "");
+        }}
+      >
+        <h2>{text.importTitle}</h2>
+        <fieldset disabled={l.pending || !l.reply}>
+          <Editor library={l} />
+        </fieldset>
+        {l.failure && <p role="alert">{l.failure}</p>}
+        <button className="submit" disabled={l.pending} type="submit">
+          <Import aria-hidden />
+          {l.failure === text.failed ? text.retry : text.save}
+        </button>
+      </form>
+      <div role="status" aria-live="polite">
+        {l.pending && (l.reply ? text.saving : text.loading)}
+        {l.reply && l.report && <Report reply={l.reply} label={l.report} />}
+      </div>
+    </div>
+  );
+}

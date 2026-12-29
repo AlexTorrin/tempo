@@ -6,6 +6,20 @@ use std::{
     ops::ControlFlow::{self, Break, Continue},
 };
 
+pub(super) fn single(raw: &str, fen: bool) -> Parsed {
+    let position = if fen {
+        PositionSnapshot::from_fen(raw.trim()).map_err(|e| (0, Problem::Chess(e)))?
+    } else {
+        PositionSnapshot::default()
+    };
+    let mut tree = Tree::new(Tags::new(), position, "*".into());
+    if !fen {
+        for (index, token) in raw.split_whitespace().enumerate() {
+            tree.add(token).map_err(|problem| (index + 1, problem))?;
+        }
+    }
+    Ok(tree.game)
+}
 type Parsed = Result<Game, (usize, Problem)>;
 type Flow<T = ()> = ControlFlow<Parsed, T>;
 type Tags = BTreeMap<String, String>;
@@ -41,11 +55,34 @@ struct Tree {
 }
 
 impl Tree {
+    fn new(tags: Tags, position: PositionSnapshot, result: String) -> Self {
+        let nodes = vec![Node {
+            position,
+            played: None,
+            ply: 0,
+            parent: None,
+            children: vec![],
+            comments: vec![],
+            nags: vec![],
+        }];
+        Tree {
+            game: Game {
+                tags,
+                nodes,
+                result,
+            },
+            cursor: 0,
+            resume: vec![],
+            ended: false,
+            annotation_count: 0,
+        }
+    }
+
     fn current(&self) -> &Node {
         &self.game.nodes[self.cursor]
     }
 
-    fn add(&mut self, san: SanPlus) -> Result<(), Problem> {
+    fn add(&mut self, san: &str) -> Result<(), Problem> {
         let parent = self.cursor;
         let ply = self.current().ply + 1;
         if ply > MAX_LINE_PLIES {
@@ -54,7 +91,7 @@ impl Tree {
         let (position, played) = self
             .current()
             .position
-            .play_san(&san.to_string())
+            .play_san(san)
             .map_err(Problem::Chess)?;
         self.cursor = self.game.nodes.len();
         self.game.nodes[parent].children.push(self.cursor);
@@ -135,27 +172,8 @@ impl Visitor for Import<'_> {
         if !matches!(result.as_str(), "*" | "1-0" | "0-1" | "1/2-1/2") {
             return Break(Err((0, Problem::Result)));
         }
-        let nodes = vec![Node {
-            position,
-            played: None,
-            ply: 0,
-            parent: None,
-            children: vec![],
-            comments: vec![],
-            nags: vec![],
-        }];
         self.ply = 1;
-        Continue(Tree {
-            game: Game {
-                tags,
-                nodes,
-                result,
-            },
-            cursor: 0,
-            resume: vec![],
-            ended: false,
-            annotation_count: 0,
-        })
+        Continue(Tree::new(tags, position, result))
     }
 
     fn san(&mut self, tree: &mut Tree, san: SanPlus) -> Flow {
@@ -169,7 +187,7 @@ impl Visitor for Import<'_> {
             return Break(Err((self.ply, Problem::NodeLimit)));
         }
         *self.remaining -= 1;
-        if let Err(problem) = tree.add(san) {
+        if let Err(problem) = tree.add(&san.to_string()) {
             return Break(Err((self.ply, problem)));
         }
         self.ply += 1;

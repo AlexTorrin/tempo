@@ -23,7 +23,7 @@
         {
           "identifier": "desktop-info",
           "windows": ["main"],
-          "permissions": ["allow-get-app-info"]
+          "permissions": ["allow-get-app-info", "allow-local-library"]
         }
       ],
       "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'"

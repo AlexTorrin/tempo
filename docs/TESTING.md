@@ -14,6 +14,18 @@ Follow LINUX.md once online. The pnpm install policy allows esbuild and leaves L
 `just audit` repeats local policy and fetches RustSec, prints the database revision and timestamp, then checks advisories. Private PRs and main pushes run this networked job separately from the Linux suite. No credentials or external game data are required.
 
 ## Required regressions
+
+### 01A desktop import
+
+Run `just dev`, open Games, and paste `1.e4 (1.d4) e5 *`, a blank line and
+`1.e5 *`. Expect one accepted game and an illegal move in record 2 at ply 1.
+Import `7k/8/8/8/8/8/8/7K b - - 0 42` as FEN, then `d4 d5` as manual SAN.
+On an empty profile the totals are two games and one study. Restart and replay
+the same PGN: the first record is a duplicate. The Linux smoke test uses
+libxdo on Xvfb and a temporary XDG profile, including a deliberate startup
+database error before retry. Run it through `just test` for isolation.
+
+### Suite coverage
 - Replay PGN including branches, underpromotion, en passant, both castlings, repetition and illegal tokens. Property-test replay/undo and SAN round trips.
 - Fake UCI transcript handles black-to-move scores, mate, missing MultiPV, stale bestmove and timeout. Real local engine smoke checks legality, no brittle exact score.
 - Provider stubs invent a score, attempt a tool outside policy, request an obsolete diagram and return broken JSON. No invented authoritative output, no cloud fallback.

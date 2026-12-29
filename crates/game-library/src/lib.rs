@@ -1,6 +1,9 @@
 //! Bounded, in-memory PGN import. Source text and annotations are untrusted data.
 mod input;
 mod replay;
+mod storage;
+
+pub use storage::{Decision, Format, Identity, Import, LibraryStore, Saved};
 
 use chess_core::{ChessError, MoveNotation, PositionSnapshot};
 use std::collections::BTreeMap;
@@ -17,7 +20,7 @@ pub enum BatchError {
     Empty,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Problem {
     Tags,
     InvalidToken,

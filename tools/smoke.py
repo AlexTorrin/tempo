@@ -1,4 +1,5 @@
 """Verify the bundled Tauri UI through Linux accessibility, without a test bridge."""
+import ctypes
 import json
 import os
 from pathlib import Path
@@ -19,7 +20,7 @@ def descendants(node):
 
 
 def wait_for(app, predicate):
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
         if app.poll() is not None:
             raise RuntimeError(f"Desktop exited: {app.returncode}")
@@ -39,6 +40,56 @@ def version_value(node):
             and Atspi.Text.get_text(node, 0, -1) == version)
 
 
+def content(node):
+    if "Text" in node.get_interfaces():
+        return Atspi.Text.get_text(node, 0, -1) or ""
+    return ""
+
+
+def named(text):
+    def matches(node):
+        return text in (node.get_name() or "") or text in content(node)
+    matches.__name__ = text
+    return matches
+
+
+def click(app, label):
+    button = wait_for(app, lambda node: node.get_role() in (Atspi.Role.PUSH_BUTTON, Atspi.Role.TOGGLE_BUTTON)
+                      and node.get_name() == label)
+    if not button.do_action(0):
+        raise RuntimeError(f"Cannot activate {label}")
+
+
+def editable(node):
+    return node.get_state_set().contains(Atspi.StateType.EDITABLE) and \
+        node.get_state_set().contains(Atspi.StateType.ENABLED)
+
+
+def submit(app, text, expected):
+    field = wait_for(app, editable)
+    if not Atspi.Component.grab_focus(field):
+        raise RuntimeError("Cannot focus notation")
+    # WebKitGTK exposes Text but not EditableText. Type through X11 on Xvfb.
+    xdo = ctypes.CDLL("libxdo.so.3")
+    xdo.xdo_new.restype = ctypes.c_void_p
+    display = ctypes.c_void_p(xdo.xdo_new(None))
+    if not display:
+        raise RuntimeError("Cannot open X display")
+    try:
+        window = ctypes.c_ulong(0)
+        for index, line in enumerate(text.split("\n")):
+            if index and xdo.xdo_send_keysequence_window(display, window, b"Return", 5000):
+                raise RuntimeError("Cannot enter newline")
+            if line and xdo.xdo_enter_text_window(display, window, line.encode(), 5000):
+                raise RuntimeError("Cannot enter notation")
+    finally:
+        xdo.xdo_free(display)
+    wait_for(app, lambda node: editable(node) and content(node).strip() == text)
+    click(app, "Импортировать")
+    wait_for(app, named(expected))
+    print("Native library:", expected)
+
+
 metadata = json.loads(subprocess.check_output(
     ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"]))
 version = next(p["version"] for p in metadata["packages"] if p["name"] == "desktop")
@@ -46,12 +97,29 @@ binary = Path(metadata["target_directory"]) / "debug" / "desktop"
 with tempfile.TemporaryDirectory() as profile:
     env = dict(os.environ, XDG_DATA_HOME=profile, XDG_CONFIG_HOME=profile,
                XDG_CACHE_HOME=profile, GDK_BACKEND="x11", GTK_MODULES="gail:atk-bridge")
+    database = Path(profile) / "app.tempo.chess" / "tempo.sqlite3"
+    database.mkdir(parents=True)
     with subprocess.Popen([binary], env=env) as process:
         try:
+            wait_for(process, named("Библиотека недоступна"))
+            database.rmdir()
+            click(process, "Повторить")
+            wait_for(process, named("Пока нет партий"))
+            submit(process, "1.e4 (1.d4) e5 *\n\n1.e5 *", "Нелегальный")
+            click(process, "FEN")
+            submit(process, "7k/8/8/8/8/8/8/7K b - - 0 42", "Партий: 1 · Этюдов: 1")
+            click(process, "Вручную")
+            submit(process, "d4 d5", "Партий: 2 · Этюдов: 1")
             button = wait_for(process, settings)
             if not button.do_action(0):
                 raise RuntimeError("Cannot activate Settings")
             value = wait_for(process, version_value)
             print("Native Settings version:", Atspi.Text.get_text(value, 0, -1))
+        finally:
+            process.terminate()
+    with subprocess.Popen([binary], env=env) as process:
+        try:
+            wait_for(process, named("Партий: 2 · Этюдов: 1"))
+            submit(process, "1.e4 (1.d4) e5 *\n\n1.e5 *", "Уже в библиотеке")
         finally:
             process.terminate()
