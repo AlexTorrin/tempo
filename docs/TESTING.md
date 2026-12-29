@@ -226,6 +226,18 @@ before restore. The other fixtures reject unfinished, illegal, oversized,
 multi-game and unrelated input, roll back a failed link, retry successfully
 and refuse changed moves under the same ID. No network or real account needed.
 
+### 03A.2 · Provider refresh
+
+Run `cargo test --locked -p adapters --lib providers -- --nocapture --test-threads=1`.
+The HTTP fixtures bind loopback only. Observe the first Lichess request without
+`since`, the resumed second page twice at `1700000000199` after cancellation,
+and the one-day overlap at `1700013600001`. Check the printed restored White
+and Black perspectives with independent cursors. The Chess.com trace visits
+January and February, repeats both after a partially written February, then
+refreshes February alone. The tests also exercise offline cancellation, host
+serialization, 503 followed by a persistent 429, hostile URLs, redirects and
+an oversized response. No account or API token is needed.
+
 ### Suite coverage
 - Replay PGN including branches, underpromotion, en passant, both castlings, repetition and illegal tokens. Property-test replay/undo and SAN round trips.
 - Fake UCI transcript handles black-to-move scores, mate, missing MultiPV, stale bestmove and timeout. Real local engine smoke checks legality, no brittle exact score.

@@ -220,6 +220,7 @@ async fn replace(db: &mut Db, expected: i64, board: i64) -> Result<(), Error> {
          DELETE FROM main.workspace;
          DELETE FROM main.memberships;
          DELETE FROM main.account_games;
+         DELETE FROM main.sync_cursors;
          DELETE FROM main.accounts;
          DELETE FROM main.online_games;
          DELETE FROM main.review_nodes;
@@ -234,6 +235,9 @@ BEGIN SELECT RAISE(ABORT, 'immutable import'); END;
          INSERT INTO main.imports SELECT * FROM snapshot.imports;
          INSERT INTO main.games SELECT * FROM snapshot.games;
          INSERT INTO main.accounts SELECT * FROM snapshot.accounts;
+         INSERT INTO main.sync_cursors SELECT * FROM snapshot.sync_cursors;
+         INSERT INTO main.host_backoff SELECT * FROM snapshot.host_backoff WHERE true
+            ON CONFLICT(platform) DO UPDATE SET retry_at=max(retry_at,excluded.retry_at);
          INSERT INTO main.online_games SELECT * FROM snapshot.online_games;
          INSERT INTO main.account_games SELECT * FROM snapshot.account_games;
          INSERT INTO main.records SELECT * FROM snapshot.records;

@@ -7,6 +7,10 @@ pub enum Platform {
 }
 
 impl Platform {
+    pub fn valid_username(self, username: &str) -> bool {
+        identifier(username)
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Lichess => "lichess",
@@ -53,7 +57,7 @@ impl<'a> OnlineGame<'a> {
         external: &'a str,
         pgn: &'a str,
     ) -> Result<Self, OnlineError> {
-        if !identifier(username) || !identifier(external) {
+        if !platform.valid_username(username) || !identifier(external) {
             return Err(OnlineError::InvalidIdentifier);
         }
         let import = Import::prepare(Format::Pgn, external, pgn).map_err(OnlineError::Batch)?;

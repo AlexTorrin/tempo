@@ -1,4 +1,4 @@
-//! SQLite persistence for the local library.
+//! SQLite persistence and online import for the local library.
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use std::{path::Path, time::Duration};
 mod backup;
@@ -6,6 +6,8 @@ mod browse;
 mod cache;
 mod export;
 mod online;
+mod providers;
+pub use providers::{CancellationToken, Providers, Refresh, RefreshError};
 mod reviews;
 pub use reviews::{Ply, Report};
 mod store;
@@ -74,7 +76,7 @@ mod tests {
             .fetch_one(&library.0)
             .await
             .unwrap();
-        assert_eq!(version, 6);
+        assert_eq!(version, 7);
         sqlx::query("UPDATE _sqlx_migrations SET checksum=x'00' WHERE version=1")
             .execute(&library.0)
             .await
