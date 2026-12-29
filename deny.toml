@@ -10,6 +10,11 @@ name = "shakmaty"
 version = "=0.31.0"
 allow = ["GPL-3.0-or-later"]
 
+[[licenses.exceptions]]
+name = "pgn-reader"
+version = "=0.30.0"
+allow = ["GPL-3.0-or-later"]
+
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
