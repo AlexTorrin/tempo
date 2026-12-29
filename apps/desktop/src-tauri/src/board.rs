@@ -28,14 +28,14 @@ pub enum WorkspaceAction {
     Flip,
 }
 
-fn number(value: &str) -> Result<i64, ()> {
+pub(crate) fn number(value: &str) -> Result<i64, ()> {
     if value.len() > 19 || value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
         return Err(());
     }
     value.parse().map_err(|_| ())
 }
 
-fn id(value: &str) -> Result<i64, ()> {
+pub(crate) fn id(value: &str) -> Result<i64, ()> {
     number(value).and_then(|id| if id > 0 { Ok(id) } else { Err(()) })
 }
 

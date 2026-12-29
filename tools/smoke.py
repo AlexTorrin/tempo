@@ -16,7 +16,10 @@ from gi.repository import Atspi
 def descendants(node):
     yield node
     for i in range(node.get_child_count()):
-        yield from descendants(node.get_child_at_index(i))
+        # A collection update can detach a row between these AT-SPI calls.
+        child = node.get_child_at_index(i)
+        if child is not None:
+            yield from descendants(child)
 
 
 def wait_for(app, predicate):
@@ -127,6 +130,21 @@ with tempfile.TemporaryDirectory() as profile:
             submit(process, "c2c4", "Гипотеза", label="Ход в UCI (e2e4, e7e8n)", action="Сделать пробный ход")
             click(process, "Перевернуть доску")
             wait_for(process, named("Чёрные снизу"))
+            submit(process, "Training", "Добавлено в коллекцию.", label="Новая или существующая коллекция",
+                   action="Добавить в коллекцию")
+            exports = database.parent / "exports"
+            exports.touch()
+            click(process, "Экспортировать PGN")
+            wait_for(process, named("Не удалось экспортировать PGN"))
+            exports.unlink()
+            click(process, "Экспортировать PGN")
+            wait_for(process, named("PGN сохранён"))
+            [saved] = exports.glob("*.pgn")
+            pgn = saved.read_text()
+            for token in ['[White "Анна"]', '1. e4', '(1. d4)', '(1. c4 {Tempo hypothesis})', '1... e5 *']:
+                if token not in pgn:
+                    raise RuntimeError(f"Incomplete PGN: {token}")
+            print("Native export: recovered from blocked path, verified e4, d4 and trial c4")
             button = wait_for(process, settings)
             if not button.do_action(0):
                 raise RuntimeError("Cannot activate Settings")
@@ -141,6 +159,9 @@ with tempfile.TemporaryDirectory() as profile:
             wait_for(process, named("Чёрные снизу"))
             wait_for(process, named("rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1"))
             print("Native board: restored c4 hypothesis and black orientation")
+            click(process, "Убрать из коллекции «Training» · #1")
+            wait_for(process, named("Запись убрана из коллекции"))
+            print("Native collection: restored Training and removed game #1")
             submit(process, "Nobody", "Подходящих записей нет.", label="Игрок", action="Найти")
             submit(process, "АННА", "Анна — Bob", label="Игрок", action="Найти")
             submit(process, '[White "Анна"]\n[Black "Bob"]\n\n1.e4 (1.d4) e5 *\n\n1.e5 *', "Уже в библиотеке")

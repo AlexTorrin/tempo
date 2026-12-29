@@ -1,9 +1,16 @@
-use crate::board::{WorkspaceInput, WorkspaceReply};
+use crate::board::{WorkspaceInput, WorkspaceReply, id, number};
 use adapters::Library;
+use game_library::Collection;
 use game_library::{
     BatchError, Decision, Format, Import, KindFilter, Problem, Saved, Search, WorkspaceStore,
 };
 use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    io::{self, Write},
+    path::Path,
+    time::SystemTime,
+};
 use ts_rs::TS;
 
 #[derive(Deserialize, TS)]
@@ -30,6 +37,22 @@ pub struct LibraryRequest {
     source: Option<Source>,
     query: Option<SearchInput>,
     board: Option<WorkspaceInput>,
+    action: Option<LibraryAction>,
+}
+
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub enum LibraryAction {
+    Collect {
+        game: String,
+        name: String,
+        add: bool,
+    },
+    Export {
+        record: String,
+        revision: String,
+        comments: bool,
+    },
 }
 
 #[derive(Deserialize, TS)]
@@ -46,6 +69,7 @@ pub struct SearchInput {
     kind: Filter,
     result: Option<String>,
     before: Option<String>,
+    collection: Option<String>,
 }
 
 impl SearchInput {
@@ -66,12 +90,18 @@ impl SearchInput {
             .map(|id| id.parse::<i64>())
             .transpose()
             .map_err(|_| ())?;
-        Search::new(&self.player, kind, self.result.clone(), before).map_err(|_| ())
+        let mut search =
+            Search::new(&self.player, kind, self.result.clone(), before).map_err(|_| ())?;
+        if let Some(name) = &self.collection {
+            search.collection = Some(Collection::new(name).ok_or(())?);
+        }
+        Ok(search)
     }
 }
 
 #[derive(Serialize, TS)]
 pub struct GameEntry {
+    collections: Vec<String>,
     id: String,
     study: bool,
     white: String,
@@ -83,6 +113,10 @@ pub struct GameEntry {
 
 #[derive(Serialize, TS, Debug, PartialEq)]
 pub enum Notice {
+    CollectionFailed,
+    ExportFailed,
+    Collected,
+    Removed,
     Ready,
     Conflict,
     Empty,
@@ -113,12 +147,16 @@ pub struct Row {
 
 #[derive(Serialize, TS)]
 pub struct LibraryReply {
+    #[serde(skip)]
+    pub pgn: Option<String>,
+    pub exported: Option<String>,
+    collections: Vec<String>,
     request: String,
     session: String,
     revision: String,
     games: String,
     studies: String,
-    notice: Notice,
+    pub notice: Notice,
     rows: Vec<Row>,
     entries: Vec<GameEntry>,
     next: Option<String>,
@@ -165,6 +203,67 @@ fn prepare(source: &Source) -> Result<Import<'_>, Notice> {
     })
 }
 
+pub fn write_export(directory: &Path, pgn: &str) -> io::Result<String> {
+    fs::create_dir_all(directory)?;
+    if directory.symlink_metadata()?.is_symlink() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let stamp = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_err(io::Error::other)?
+        .as_nanos();
+    let path = directory.join(format!("tempo-{stamp}.pgn"));
+    let mut file = fs::File::create_new(&path)?;
+    if let Err(e) = file
+        .write_all(pgn.as_bytes())
+        .and_then(|()| file.sync_all())
+    {
+        drop(file);
+        let _ = fs::remove_file(path);
+        return Err(e);
+    }
+    Ok(path.display().to_string())
+}
+
+async fn action(db: &Library, input: &LibraryRequest) -> Result<(Notice, Option<String>), ()> {
+    match &input.action {
+        None => Ok((Notice::Ready, None)),
+        Some(LibraryAction::Collect { game, name, add }) => {
+            let Some(name) = Collection::new(name) else {
+                return Ok((Notice::CollectionFailed, None));
+            };
+            let updated = db
+                .collect(number(&input.revision)?, id(game)?, &name, *add)
+                .await
+                .map_err(|_| ())?;
+            let notice = match (updated, add) {
+                (false, _) => Notice::CollectionFailed,
+                (true, true) => Notice::Collected,
+                (true, false) => Notice::Removed,
+            };
+            Ok((notice, None))
+        }
+        Some(LibraryAction::Export {
+            record,
+            revision,
+            comments,
+        }) => {
+            let pgn = db
+                .export(id(record)?, number(revision)?, *comments)
+                .await
+                .map_err(|_| ())?;
+            Ok((
+                if pgn.is_some() {
+                    Notice::Ready
+                } else {
+                    Notice::ExportFailed
+                },
+                pgn,
+            ))
+        }
+    }
+}
+
 pub async fn handle(db: &Library, input: LibraryRequest) -> Result<LibraryReply, ()> {
     if input.request.is_empty()
         || input.session.is_empty()
@@ -180,7 +279,16 @@ pub async fn handle(db: &Library, input: LibraryRequest) -> Result<LibraryReply,
         .map(SearchInput::validated)
         .transpose()?
         .unwrap_or_default();
-    if input.source.is_some() && input.board.is_some() {
+    if [
+        input.source.is_some(),
+        input.board.is_some(),
+        input.action.is_some(),
+    ]
+    .into_iter()
+    .filter(|v| *v)
+    .count()
+        > 1
+    {
         return Err(());
     }
     let change = input
@@ -188,7 +296,7 @@ pub async fn handle(db: &Library, input: LibraryRequest) -> Result<LibraryReply,
         .as_ref()
         .map(WorkspaceInput::validated)
         .transpose()?;
-    let mut notice = Notice::Ready;
+    let (mut notice, pgn) = action(db, &input).await?;
     let mut rows = vec![];
     match input.source.as_ref().map(prepare) {
         Some(Ok(import)) => {
@@ -207,6 +315,9 @@ pub async fn handle(db: &Library, input: LibraryRequest) -> Result<LibraryReply,
     }
     let (summary, page) = db.browse(&search).await.map_err(|_| ())?;
     Ok(LibraryReply {
+        pgn,
+        exported: None,
+        collections: page.collections,
         request: input.request,
         session: input.session,
         revision: summary.revision.to_string(),
@@ -218,6 +329,7 @@ pub async fn handle(db: &Library, input: LibraryRequest) -> Result<LibraryReply,
             .entries
             .into_iter()
             .map(|entry| GameEntry {
+                collections: entry.collections,
                 id: entry.id.to_string(),
                 study: entry.study,
                 white: entry.white,
@@ -236,12 +348,43 @@ pub async fn handle(db: &Library, input: LibraryRequest) -> Result<LibraryReply,
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn collection_actions_reject_mixed_writes_and_stale_revisions() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Library::open(dir.path()).await.unwrap();
+        let mut input = request(InputKind::Manual, "e4", "0");
+        let collect = || LibraryAction::Collect {
+            game: "1".into(),
+            name: "Test".into(),
+            add: true,
+        };
+        input.action = Some(collect());
+        assert!(handle(&db, input).await.is_err());
+        assert_eq!(db.summary().await.unwrap().revision, 0);
+        handle(&db, request(InputKind::Manual, "e4", "0"))
+            .await
+            .unwrap();
+        for (revision, notice) in [("0", Notice::CollectionFailed), ("1", Notice::Collected)] {
+            let mut input = request(InputKind::Manual, "", revision);
+            input.source = None;
+            input.action = Some(collect());
+            assert_eq!(handle(&db, input).await.unwrap().notice, notice);
+        }
+        assert!(
+            serde_json::from_str::<LibraryAction>(
+                r#"{"Export":{"record":"1","revision":"1","comments":true,"path":"/tmp/test"}}"#
+            )
+            .is_err()
+        );
+    }
+
     fn request(kind: InputKind, raw: &str, revision: &str) -> LibraryRequest {
         LibraryRequest {
             request: "one".into(),
             session: "test".into(),
             revision: revision.into(),
             query: None,
+            action: None,
             board: None,
             source: Some(Source {
                 kind,
@@ -292,6 +435,7 @@ mod tests {
                 kind: Filter::All,
                 result: None,
                 before: Some(cursor.into()),
+                collection: None,
             });
             assert!(handle(&db, input).await.is_err());
         }
@@ -302,6 +446,7 @@ mod tests {
             kind: Filter::Games,
             result: Some("1-0".into()),
             before: None,
+            collection: None,
         });
         let reply = handle(&db, input).await.unwrap();
         assert_eq!(reply.entries[0].white, "Анна");

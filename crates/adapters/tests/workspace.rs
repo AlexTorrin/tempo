@@ -28,6 +28,98 @@ async fn inspect(dir: &tempfile::TempDir) -> SqliteConnection {
 }
 
 #[tokio::test]
+async fn export_replays_nested_sources_comments_and_hypotheses_in_isolation() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Library::open(dir.path()).await.unwrap();
+    let raw = "[White \"Анна\"]\n[Black \"B\\\"ob\"]\n[Date \"2026.01.01\"]\n\n{root} 1.e4 $1 {<script>; hostile} (1.d4 d5 (1... Nf6 $5) 2.c4) e5 ; useful\n2.Nf3 1-0";
+    let game = save(&db, Format::Pgn, raw).await;
+    assert_eq!(
+        save(&db, Format::Pgn, &raw.replace("useful", "other")).await,
+        game
+    );
+    let root = change(&db, 0, A::Open { game, record: None }).await;
+    let trial = change(&db, root.revision, A::Play("c2c4".into())).await;
+    let child = change(&db, trial.revision, A::Play("e7e5".into())).await;
+    assert!(
+        db.export(root.record, trial.revision, true)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        db.export(root.next_source.unwrap(), child.revision, true)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    for comments in [true, false] {
+        let output = db
+            .export(root.record, child.revision, comments)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(output.contains('{'), comments);
+        assert_eq!(output.contains("useful"), comments);
+        assert_eq!(output.contains("<script>; hostile"), comments);
+        assert!(!output.contains("other"));
+        let batch = game_library::parse_pgn("test", &output).unwrap();
+        let exported = batch.records[0].parsed.as_ref().unwrap();
+        assert_eq!(exported.tags["TempoHypotheses"], "6,7");
+        assert_eq!(exported.tags["Black"], "B\"ob");
+        assert_eq!(exported.nodes.len(), 10);
+        assert_eq!(exported.nodes[0].children, [1, 2, 6]);
+        assert_eq!(exported.nodes[2].children, [3, 4]);
+        assert_eq!(exported.nodes[4].nags, [5]);
+        assert_eq!(exported.nodes[7].parent, Some(6));
+        assert_eq!(exported.result, "1-0");
+    }
+    let mut conn = inspect(&dir).await;
+    sqlx::query("UPDATE review_nodes SET san='e5' WHERE id=1")
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    assert!(
+        db.export(root.record, child.revision, true)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        db.workspace(None).await.unwrap().view.unwrap().revision,
+        child.revision
+    );
+}
+
+#[tokio::test]
+async fn export_handles_black_study_and_manual_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Library::open(dir.path()).await.unwrap();
+    let game = save(&db, Format::Fen, "7k/8/8/8/8/8/8/R6K b - - 0 42").await;
+    let root = change(&db, 0, A::Open { game, record: None }).await;
+    let study = db
+        .export(root.record, root.revision, true)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(study.contains("[SetUp \"1\"]"));
+    let trial = change(&db, root.revision, A::Play("h8g8".into())).await;
+    let output = db
+        .export(root.record, trial.revision, true)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(output.contains("42... Kg8 {Tempo hypothesis}"));
+    let game = save(&db, Format::Manual, "e4 e5").await;
+    let manual = change(&db, trial.revision, A::Open { game, record: None }).await;
+    let output = db
+        .export(manual.record, manual.revision, true)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(output.contains("1. e4\n1... e5 *"));
+}
+
+#[tokio::test]
 async fn source_branches_and_hypotheses_restore_without_rewriting_imports() {
     let dir = tempfile::tempdir().unwrap();
     let db = Library::open(dir.path()).await.unwrap();
@@ -213,7 +305,7 @@ async fn migration_upgrades_existing_imports_without_replacing_the_database() {
     db.close().await;
     let mut conn = inspect(&dir).await;
     // Reconstruct the exact version-1 schema in an isolated profile.
-    sqlx::raw_sql("DROP TABLE workspace; DROP TABLE review_nodes; DELETE FROM _sqlx_migrations WHERE version=2;")
+    sqlx::raw_sql("DROP TABLE memberships; DROP TABLE collection_state; DROP TABLE workspace; DROP TABLE review_nodes; DELETE FROM _sqlx_migrations WHERE version>=2;")
         .execute(&mut conn).await.unwrap();
     conn.close().await.unwrap();
     let db = Library::open(dir.path()).await.unwrap();

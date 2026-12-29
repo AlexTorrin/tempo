@@ -11,9 +11,12 @@ const library = {
     studies: "0",
     notice: "Ready" as const,
     rows: [],
+    exported: null,
+    collections: ["Избранные партии"],
     entries: [
       {
         id: "1",
+        collections: ["Избранные партии"],
         white: "Игрок с очень длинным именем и фамилией",
         black: "<script>Imported text is not executable</script>",
         date: "2026.01.01",
@@ -29,7 +32,14 @@ const library = {
   pending: false,
   kind: "Pgn" as const,
   report: "",
-  query: { player: "", kind: "All" as const, result: null, before: null },
+  query: {
+    player: "",
+    kind: "All" as const,
+    result: null,
+    before: null,
+    collection: null,
+  },
+  act: () => undefined,
   search: () => undefined,
   board: () => undefined,
   choose: () => Promise.resolve(),

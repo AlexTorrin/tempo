@@ -139,3 +139,37 @@ async fn database_schema_failure_is_not_an_empty_success() {
         .unwrap();
     assert!(db.search(&Search::default()).await.is_err());
 }
+
+#[tokio::test]
+async fn collections_are_revision_checked_literal_and_durable() {
+    use game_library::Collection;
+    let dir = tempfile::tempdir().unwrap();
+    let db = Library::open(dir.path()).await.unwrap();
+    save(&db, "e4 *\n\nd4 *").await;
+    for name in [" ", "x\0y", &"x".repeat(65)] {
+        assert!(Collection::new(name).is_none());
+    }
+    let name = Collection::new("  Учёба_%  ").unwrap();
+    assert!(db.collect(1, 1, &name, true).await.unwrap());
+    assert!(!db.collect(1, 2, &name, true).await.unwrap());
+    assert!(!db.collect(2, 1, &name, true).await.unwrap());
+    assert!(!db.collect(2, 999, &name, true).await.unwrap());
+    assert!(
+        db.collect(2, 1, &Collection::new("Other").unwrap(), true)
+            .await
+            .unwrap()
+    );
+    db.close().await;
+    let db = Library::open(dir.path()).await.unwrap();
+    let mut query = Search::default();
+    query.collection = Collection::new("Учёба_%");
+    let (summary, page) = db.browse(&query).await.unwrap();
+    assert_eq!(summary.revision, 3);
+    assert_eq!(page.entries.len(), 1);
+    assert_eq!(page.entries[0].collections, ["Other", "Учёба_%"]);
+    assert!(db.collect(3, 1, &name, false).await.unwrap());
+    let (summary, page) = db.browse(&query).await.unwrap();
+    assert_eq!(summary.games, 2);
+    assert!(page.entries.is_empty());
+    assert_eq!(page.collections, ["Other"]);
+}

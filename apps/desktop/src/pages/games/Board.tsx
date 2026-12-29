@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Chessboard } from "../../features/board";
 import type {
   WorkspaceAction,
@@ -184,8 +184,18 @@ function Position({
   );
 }
 
+function useSourceScroll(view: WorkspaceView | null) {
+  const workspace = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    // Opening a source inserts the board above the library's scroll anchor.
+    workspace.current?.scrollIntoView?.({ block: "start" });
+  }, [view?.record]);
+  return workspace;
+}
+
 export function Board({ state, pending, unavailable, act, refresh }: Model) {
   const view = state.view;
+  const workspace = useSourceScroll(view);
   if (!view)
     return state.notice === "Ready" ? null : (
       <p role="alert">{notices[state.notice]}</p>
@@ -193,6 +203,7 @@ export function Board({ state, pending, unavailable, act, refresh }: Model) {
   const disabled = pending || unavailable;
   return (
     <section
+      ref={workspace}
       className="workspace"
       aria-label={text.boardWorkspace}
       tabIndex={0}

@@ -14,7 +14,18 @@ async fn local_library(app: tauri::AppHandle, input: LibraryRequest) -> Result<L
             adapters::Library::open(&directory).await.map_err(|_| ())
         })
         .await?;
-    library::handle(db, input).await
+    let mut reply = library::handle(db, input).await?;
+    if let Some(pgn) = reply.pgn.take() {
+        let directory = app.path().app_data_dir().map_err(|_| ())?.join("exports");
+        let saved =
+            tauri::async_runtime::spawn_blocking(move || library::write_export(&directory, &pgn))
+                .await;
+        match saved {
+            Ok(Ok(path)) => reply.exported = Some(path),
+            _ => reply.notice = library::Notice::ExportFailed,
+        }
+    }
+    Ok(reply)
 }
 
 #[tauri::command]
@@ -44,6 +55,7 @@ macro_rules! commands {
                 library::Filter::decl(&config),
                 format!("export {}", library::SearchInput::decl(&config)),
                 library::GameEntry::decl(&config),
+                format!("export {}", library::LibraryAction::decl(&config)),
                 board::WorkspaceInput::decl(&config),
                 format!("export {}", board::WorkspaceAction::decl(&config)),
                 board::WorkspaceNotice::decl(&config),

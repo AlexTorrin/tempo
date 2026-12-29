@@ -13,6 +13,7 @@ test("narrow library supports keyboard filters and bounded page navigation", asy
           }: {
             input: {
               query: {
+                collection: string | null;
                 player: string;
                 kind: string;
                 result: string | null;
@@ -27,9 +28,11 @@ test("narrow library supports keyboard filters and bounded page navigation", asy
           const matches =
             !query.player ||
             (query.player === "АННА" &&
+              query.collection === "Training" &&
               query.kind === "Games" &&
               query.result === "1-0");
           const entry = {
+            collections: ["Training"],
             id: query.before ? "1" : "30",
             white: query.before ? "Earlier" : "<script>Анна</script>",
             black: "Bob",
@@ -44,6 +47,7 @@ test("narrow library supports keyboard filters and bounded page navigation", asy
             studies: "0",
             notice: "Ready",
             revision: "30",
+            collections: ["Training"],
             rows: [],
             entries: matches ? [entry] : [],
             next: matches && !query.before ? "5" : null,
@@ -57,6 +61,7 @@ test("narrow library supports keyboard filters and bounded page navigation", asy
   await expect(page.getByText("<script>Анна</script> — Bob")).toBeVisible();
   await page.getByLabel("Игрок", { exact: true }).fill("АННА");
   await page.getByLabel("Тип записи").selectOption("Games");
+  await page.getByLabel("Коллекция", { exact: true }).selectOption("Training");
   await page.getByLabel("Результат", { exact: true }).selectOption("1-0");
   await page.getByRole("button", { name: "Найти", exact: true }).press("Enter");
   await expect(page.getByText("<script>Анна</script> — Bob")).toBeVisible();

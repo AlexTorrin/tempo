@@ -1,11 +1,16 @@
 //! Bounded local imports and library ports. Source text and annotations are untrusted data.
 mod browse;
+mod export;
 mod input;
 mod replay;
 mod storage;
 mod workspace;
 
-pub use browse::{Entry, InvalidSearch, KindFilter, LibraryReader, PAGE_SIZE, Page, Search};
+pub use browse::{
+    Collection, Entry, InvalidSearch, KindFilter, LibraryReader, MAX_COLLECTIONS, PAGE_SIZE, Page,
+    Search,
+};
+pub use export::{ExportNode, export_pgn, restore_line_comments};
 pub use storage::{Decision, Format, Identity, Import, LibraryStore, Saved};
 pub use workspace::{
     BoardAction, BoardNotice, BoardPosition, BoardState, BoardStep, BoardView, Hypothesis, NodeRef,

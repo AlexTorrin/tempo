@@ -1,4 +1,19 @@
 const en = {
+  collection: "Collection",
+  collectionName: "New or existing collection",
+  collect: "Add to collection",
+  uncollect: "Remove from collection",
+  Collected: "Added to collection.",
+  Removed: "Removed from collection. The game is still in the library.",
+  CollectionFailed:
+    "No change. Check the current membership and name (1–64 characters, up to 128 collections), then retry.",
+  withComments: "Include source comments",
+  exportPgn: "Export PGN",
+  exportHint:
+    "Export this source with all variations and hypotheses to the local exports folder.",
+  exported: "PGN saved",
+  ExportFailed:
+    "Could not export the complete PGN. Check the source, size limits and write access, then retry.",
   openGame: "Open",
   retryBoard: "Restore board",
   boardUnavailable:
@@ -104,6 +119,21 @@ const en = {
 };
 
 const ru: Partial<typeof en> = {
+  collection: "Коллекция",
+  collectionName: "Новая или существующая коллекция",
+  collect: "Добавить в коллекцию",
+  uncollect: "Убрать из коллекции",
+  Collected: "Добавлено в коллекцию.",
+  Removed: "Запись убрана из коллекции и осталась в библиотеке.",
+  CollectionFailed:
+    "Изменений нет. Проверьте состав коллекции и название (1–64 символа, до 128 коллекций), затем повторите попытку.",
+  withComments: "Включить комментарии источника",
+  exportPgn: "Экспортировать PGN",
+  exportHint:
+    "В локальную папку exports попадёт выбранный источник со всеми вариантами и гипотезами.",
+  exported: "PGN сохранён",
+  ExportFailed:
+    "Не удалось экспортировать PGN целиком. Проверьте источник, ограничения размера и права на запись, затем повторите попытку.",
   openGame: "Открыть",
   retryBoard: "Восстановить доску",
   boardUnavailable:

@@ -203,6 +203,7 @@ p {
 .rejected {
   color: var(--destructive);
 }
+.source-actions input:not([type="checkbox"]),
 .browse input,
 .browse select {
   display: block;
@@ -218,6 +219,19 @@ p {
   border-bottom: 1px solid var(--border);
   padding: 12px 0;
   overflow-wrap: anywhere;
+}
+.source-actions fieldset {
+  min-width: 0;
+}
+.source-actions legend {
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+.source-actions button,
+.library-entries button {
+  color: var(--accent-foreground);
+  max-width: 100%;
+  text-align: left;
 }
 .library-entries strong {
   display: block;

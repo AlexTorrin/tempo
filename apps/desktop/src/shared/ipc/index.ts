@@ -4,9 +4,10 @@ import {
   type Source,
   type SearchInput,
   type WorkspaceAction,
+  type LibraryAction,
 } from "./generated";
 
-export type { AppInfo, Source };
+export type { AppInfo, Source, LibraryAction };
 export type {
   InputKind,
   LibraryReply,
@@ -21,8 +22,9 @@ const session = crypto.randomUUID();
 export async function localLibrary(
   revision: string,
   source: Source | null,
-  query: SearchInput = { player: "", kind: "All", result: null, before: null },
+  query: SearchInput,
   board: { revision: string; action: WorkspaceAction } | null = null,
+  action: LibraryAction | null = null,
 ) {
   const request = crypto.randomUUID();
   const reply = await commands.local_library({
@@ -32,6 +34,7 @@ export async function localLibrary(
     source,
     query,
     board,
+    action,
   });
   if (reply.session !== session || reply.request !== request)
     throw new Error("Unmatched reply");

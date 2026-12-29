@@ -2,6 +2,7 @@ import { useState } from "react";
 import { text } from "../../shared/i18n";
 import type {
   LibraryReply,
+  LibraryAction,
   SearchInput,
   WorkspaceAction,
 } from "../../shared/ipc";
@@ -13,6 +14,7 @@ interface Model {
   query: SearchInput;
   search: (query: SearchInput) => void;
   board: (action: WorkspaceAction) => void;
+  act: (action: LibraryAction) => void;
 }
 const kinds = ["All", "Games", "Studies"] as const;
 const results = ["1-0", "0-1", "1/2-1/2", "*"];
@@ -37,6 +39,17 @@ function Entries({ library: l }: { library: Model }) {
                 {entry.date || text.unknownDate} · {entry.result}
               </span>
               {entry.ambiguous && <span>{text.Ambiguous}</span>}
+              {entry.collections?.map((name) => (
+                <button
+                  type="button"
+                  key={name}
+                  onClick={() =>
+                    l.act({ Collect: { game: entry.id, name, add: false } })
+                  }
+                >
+                  {text.uncollect} «{name}» · #{entry.id}
+                </button>
+              ))}
               <button
                 type="button"
                 onClick={() =>
@@ -75,6 +88,9 @@ export function Browse({ library: l }: { library: Model }) {
   const [player, setPlayer] = useState(l.query.player);
   const [kind, setKind] = useState<SearchInput["kind"]>(l.query.kind);
   const [result, setResult] = useState(l.query.result ?? "");
+  const [collection, setCollection] = useState(l.query.collection ?? "");
+  const names = new Set(l.reply?.collections);
+  if (collection) names.add(collection);
   return (
     <section
       aria-label={text.savedGames}
@@ -82,10 +98,22 @@ export function Browse({ library: l }: { library: Model }) {
       aria-busy={l.pending}
     >
       <h2>{text.savedGames}</h2>
+      {l.reply?.notice === "CollectionFailed" && (
+        <p role="alert">{text.CollectionFailed}</p>
+      )}
+      {(l.reply?.notice === "Collected" || l.reply?.notice === "Removed") && (
+        <p role="status">{text[l.reply.notice]}</p>
+      )}
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          l.search({ player, kind, result: result || null, before: null });
+          l.search({
+            player,
+            kind,
+            result: result || null,
+            before: null,
+            collection: collection || null,
+          });
         }}
       >
         <label htmlFor="player-search">{text.playerSearch}</label>
@@ -122,6 +150,19 @@ export function Browse({ library: l }: { library: Model }) {
           {results.map((value) => (
             <option key={value} value={value}>
               {value}
+            </option>
+          ))}
+        </select>
+        <label htmlFor="collection-filter">{text.collection}</label>
+        <select
+          id="collection-filter"
+          value={collection}
+          onChange={(event) => setCollection(event.target.value)}
+        >
+          <option value="">{text.All}</option>
+          {Array.from(names, (name) => (
+            <option key={name} value={name}>
+              {name}
             </option>
           ))}
         </select>

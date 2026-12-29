@@ -19,7 +19,7 @@ use crate::Summary;
 
 pub(crate) async fn summary(db: &mut Db) -> Result<Summary, Error> {
     let (revision, games, studies) = query_as(
-        "SELECT (SELECT coalesce(max(id),0) FROM imports),
+        "SELECT (SELECT coalesce(max(id),0) FROM imports) + (SELECT revision FROM collection_state),
          count(*) FILTER(WHERE kind='game'), count(*) FILTER(WHERE kind='study') FROM games",
     )
     .fetch_one(db)

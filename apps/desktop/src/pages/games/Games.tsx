@@ -6,6 +6,7 @@ import {
   selectedPgn,
   type InputKind,
   type LibraryReply,
+  type LibraryAction,
   type Source,
   type SearchInput,
   type WorkspaceAction,
@@ -33,6 +34,7 @@ export function useLibrary() {
     kind: "All",
     result: null,
     before: null,
+    collection: null,
   });
   const generation = useRef(0);
 
@@ -41,13 +43,20 @@ export function useLibrary() {
     revision: string,
     search: SearchInput = query,
     board: { revision: string; action: WorkspaceAction } | null = null,
+    action: LibraryAction | null = null,
   ) {
     const active = ++generation.current;
     setPending(true);
     setFailure("");
     setReport("");
     try {
-      const result = await localLibrary(revision, source, search, board);
+      const result = await localLibrary(
+        revision,
+        source,
+        search,
+        board,
+        action,
+      );
       if (active !== generation.current) return;
       setReply(result);
       setReport(source?.label ?? "");
@@ -94,6 +103,9 @@ export function useLibrary() {
     kind,
     report,
     query,
+    act: (action: LibraryAction) => {
+      if (reply) void send(null, reply.revision, query, null, action);
+    },
     board: (action: WorkspaceAction) => {
       void send(null, reply?.revision ?? "0", query, {
         revision: reply?.board?.view?.revision ?? "0",
@@ -124,6 +136,69 @@ export function useLibrary() {
 }
 
 type Model = ReturnType<typeof useLibrary>;
+
+function SourceActions({ library: l }: { library: Model }) {
+  const [name, setName] = useState("");
+  const [comments, setComments] = useState(true);
+  const view = l.reply?.board?.view;
+  if (!view) return null;
+  const { game, record, revision } = view;
+  return (
+    <form
+      className="source-actions"
+      onSubmit={(event) => {
+        event.preventDefault();
+        l.act({ Collect: { game, name, add: true } });
+      }}
+    >
+      <fieldset disabled={l.pending || !!l.failure}>
+        <legend>
+          {text.game} #{game} · {text.sourceRecord} #{record}
+        </legend>
+        <label htmlFor="collection-name">{text.collectionName}</label>
+        <input
+          id="collection-name"
+          list="collection-list"
+          maxLength={64}
+          required
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <datalist id="collection-list">
+          {l.reply?.collections?.map((value) => (
+            <option key={value} value={value} />
+          ))}
+        </datalist>
+        <button type="submit" disabled={!name.trim()}>
+          {text.collect}
+        </button>
+        <p>{text.exportHint}</p>
+        <label>
+          <input
+            type="checkbox"
+            checked={comments}
+            onChange={(event) => setComments(event.target.checked)}
+          />{" "}
+          {text.withComments}
+        </label>
+        <button
+          type="button"
+          onClick={() => l.act({ Export: { record, revision, comments } })}
+        >
+          {text.exportPgn}
+        </button>
+      </fieldset>
+      {l.reply?.exported && (
+        <p role="status">
+          {text.exported}: {l.reply.exported}
+        </p>
+      )}
+      {l.reply?.notice === "ExportFailed" && (
+        <p role="alert">{text.ExportFailed}</p>
+      )}
+    </form>
+  );
+}
 
 function Editor({ library: l }: { library: Model }) {
   const picker = useRef<HTMLInputElement>(null);
@@ -230,6 +305,7 @@ export function Games({ library: l }: { library: Model }) {
           refresh={() => l.search(l.query)}
         />
       )}
+      <SourceActions library={l} />
       <div className="overview">
         <Totals reply={l.reply} />
         <span>

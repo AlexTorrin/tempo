@@ -36,6 +36,59 @@ function reply(
   };
 }
 
+test("keyboard collection and export actions use the acknowledged source and retain drafts on failure", async () => {
+  const user = userEvent.setup();
+  vi.mocked(invoke)
+    .mockImplementationOnce((_command, args) => Promise.resolve(reply(args)))
+    .mockImplementationOnce((_command, args) =>
+      Promise.resolve({ ...reply(args), notice: "CollectionFailed" }),
+    )
+    .mockImplementationOnce((_command, args) =>
+      Promise.resolve({
+        ...reply(args),
+        collections: ["Training"],
+        notice: "Collected",
+        revision: "2",
+      }),
+    )
+    .mockImplementationOnce((_command, args) =>
+      Promise.resolve({ ...reply(args), notice: "ExportFailed" }),
+    )
+    .mockImplementationOnce((_command, args) =>
+      Promise.resolve({ ...reply(args), exported: "/local/tempo.pgn" }),
+    );
+  render(<App />);
+  const field = await screen.findByLabelText(
+    "Новая или существующая коллекция",
+  );
+  await user.type(field, "Training{Enter}");
+  await screen.findByText(/Изменений нет/);
+  screen.getByDisplayValue("Training");
+  await user.click(
+    screen.getByRole("button", { name: "Добавить в коллекцию" }),
+  );
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: {
+      revision: "1",
+      action: { Collect: { name: "Training", game: "1", add: true } },
+    },
+  });
+  await screen.findByText("Добавлено в коллекцию.");
+  await user.selectOptions(screen.getByLabelText("Коллекция"), "Training");
+  await user.click(screen.getByLabelText("Включить комментарии источника"));
+  const button = screen.getByRole("button", { name: "Экспортировать PGN" });
+  await user.click(button);
+  await screen.findByText(/Не удалось экспортировать/);
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: {
+      revision: "2",
+      action: { Export: { record: "1", revision: "1", comments: false } },
+    },
+  });
+  await user.click(button);
+  await screen.findByText(/PGN сохранён: \/local\/tempo.pgn/);
+});
+
 test("restored board has keyboard navigation and comments remain inert", async () => {
   const user = userEvent.setup();
   vi.mocked(invoke).mockImplementation((_command, args) =>

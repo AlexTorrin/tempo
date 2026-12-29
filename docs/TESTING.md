@@ -90,6 +90,21 @@ compare `apps/desktop/dist/third-party/chessground-LICENSE.txt` with
 `node_modules/@lichess-org/chessground/LICENSE`. The notice must identify
 `@lichess-org/chessground 10.5.0`. See THIRD_PARTY.md and ADR 0009.
 
+### 01B.3 collections and export
+
+Run `just dev`, import the 01B.1 example with `{note}` after `e4`, open it
+and play `c2c4` at the root. Enter `Training` under the board and add the
+game. Filter by Training and search. Restart, check membership, then remove
+the game from Training: the game and its source must remain accessible.
+
+Export PGN and inspect the displayed local path. Expect the original names,
+`e4`, `{note}`, the `d4` variation, the `c4` hypothesis and `e5`. Turn off
+comments and export again: the second file must retain both variations and
+the `TempoHypotheses` tag. The first file must remain intact. Switch to
+another source of the same game and verify that annotations stay separate.
+The native smoke blocks the export directory, retries, checks the saved
+file and exercises membership across restart in a temporary profile.
+
 ### Suite coverage
 - Replay PGN including branches, underpromotion, en passant, both castlings, repetition and illegal tokens. Property-test replay/undo and SAN round trips.
 - Fake UCI transcript handles black-to-move scores, mate, missing MultiPV, stale bestmove and timeout. Real local engine smoke checks legality, no brittle exact score.

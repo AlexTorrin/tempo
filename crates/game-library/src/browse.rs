@@ -1,5 +1,21 @@
 /// Fixed output budget for every library read.
 pub const PAGE_SIZE: usize = 25;
+pub const MAX_COLLECTIONS: usize = 128;
+
+#[derive(Debug)]
+pub struct Collection(String);
+
+impl Collection {
+    pub fn new(name: &str) -> Option<Self> {
+        let name = name.trim();
+        (!name.is_empty() && name.chars().count() <= 64 && !name.contains(char::is_control))
+            .then(|| Self(name.into()))
+    }
+
+    pub fn name(&self) -> &str {
+        &self.0
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default)]
 pub enum KindFilter {
@@ -15,6 +31,7 @@ pub struct Search {
     kind: KindFilter,
     result: Option<String>,
     before: Option<i64>,
+    pub collection: Option<Collection>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -45,6 +62,7 @@ impl Search {
             kind,
             result,
             before,
+            collection: None,
         })
     }
 
@@ -68,6 +86,7 @@ impl Search {
 
 #[derive(Debug)]
 pub struct Entry {
+    pub collections: Vec<String>,
     pub id: i64,
     pub study: bool,
     pub white: String,
@@ -79,6 +98,7 @@ pub struct Entry {
 
 #[derive(Debug)]
 pub struct Page {
+    pub collections: Vec<String>,
     pub entries: Vec<Entry>,
     pub next: Option<i64>,
 }
