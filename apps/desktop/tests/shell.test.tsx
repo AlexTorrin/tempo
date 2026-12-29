@@ -63,6 +63,49 @@ test("a rejected request can be retried from the keyboard", async () => {
   expect(invoke).toHaveBeenCalledTimes(3);
 });
 
+test("restore requires a fresh confirmation after cancel or failure", async () => {
+  const user = userEvent.setup();
+  const name = `1700000000000-${"a".repeat(64)}.sqlite3`;
+  const actions: unknown[] = [];
+  vi.mocked(invoke).mockImplementation((command, args) => {
+    if (command === "get_app_info")
+      return Promise.resolve({ version: "1", platform: "linux" });
+    const { input } = args as { input: { action: unknown } };
+    actions.push(input.action);
+    const list = input.action === "ListBackups";
+    return Promise.resolve({
+      ...input,
+      games: "0",
+      studies: "0",
+      entries: [],
+      rows: [],
+      next: null,
+      revision: "4",
+      board: { revision: "9", notice: "Ready", view: null },
+      backups: list ? [name] : [],
+      notice: !input.action || list ? "Ready" : "RestoreFailed",
+    });
+  });
+  render(<App />);
+  await screen.findByText("Пока нет партий");
+  async function press(label: string) {
+    (await screen.findByRole("button", { name: label })).focus();
+    await user.keyboard("{Enter}");
+  }
+  await press("Настройки");
+  await press("Показать все копии");
+  await press("Восстановить из копии");
+  await press("Отмена");
+  expect(actions).toEqual([null, "ListBackups"]);
+  await press("Восстановить из копии");
+  await press("Заменить библиотеку");
+  await screen.findByText(/Не удалось восстановить библиотеку/);
+  expect(actions.at(-1)).toEqual({ Restore: { name, board: "9" } });
+  await press("Показать все копии");
+  expect(screen.queryByText("Заменить библиотеку")).toBeNull();
+  expect(actions).toHaveLength(4);
+});
+
 test("a mismatched import reply cannot replace counts or clear manual input", async () => {
   const user = userEvent.setup();
   emptyLibrary();

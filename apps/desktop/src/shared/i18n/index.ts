@@ -104,6 +104,26 @@ const en = {
   Limit: "Too many moves or nested variations",
   games: "Games",
   settings: "Settings",
+  backups: "Library backups",
+  backupHint:
+    "The full library and board are saved unencrypted in the app data folder. Keep a separate copy of the file with its original name.",
+  createBackup: "Create backup",
+  listBackups: "Show all backups",
+  noBackups: "No backups found.",
+  selectBackup: "Backup date and identifier",
+  BackupCreated: "Backup saved.",
+  BackupFailed:
+    "Cannot access backups. Check free space and folder permissions, then try again.",
+  restore: "Restore from backup",
+  restoreWarning:
+    "This will replace the entire library and board. Changes since the backup will be lost.",
+  cancelRestore: "Cancel",
+  confirmRestore: "Replace library",
+  Restored: "Library restored.",
+  RestoreFailed:
+    "Restore failed. Check the file, version and free space, or select another backup.",
+  backupUnknown:
+    "Cannot confirm the result. Refresh the backup list before retrying.",
   navigation: "Navigation",
   resize: "Navigation width",
   empty: "No games yet",
@@ -225,6 +245,26 @@ const ru: Partial<typeof en> = {
   Limit: "Слишком много ходов или вложенных вариантов",
   games: "Партии",
   settings: "Настройки",
+  backups: "Резервные копии библиотеки",
+  backupHint:
+    "Вся библиотека и состояние доски сохраняются без шифрования в папке данных приложения. Скопируйте файл в надёжное место, сохранив имя.",
+  createBackup: "Создать копию",
+  listBackups: "Показать все копии",
+  noBackups: "Копий пока нет.",
+  selectBackup: "Дата и идентификатор копии",
+  BackupCreated: "Резервная копия сохранена.",
+  BackupFailed:
+    "Нет доступа к копиям. Проверьте свободное место и права на папку, затем повторите попытку.",
+  restore: "Восстановить из копии",
+  restoreWarning:
+    "Вся библиотека и состояние доски будут заменены. Изменения после создания копии будут потеряны.",
+  cancelRestore: "Отмена",
+  confirmRestore: "Заменить библиотеку",
+  Restored: "Библиотека восстановлена.",
+  RestoreFailed:
+    "Не удалось восстановить библиотеку. Проверьте файл, версию и свободное место или выберите другую копию.",
+  backupUnknown:
+    "Не удалось подтвердить результат. Обновите список копий перед повторной попыткой.",
   navigation: "Навигация",
   resize: "Ширина навигации",
   empty: "Пока нет партий",

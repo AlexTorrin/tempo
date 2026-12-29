@@ -51,7 +51,7 @@ export function App() {
           {dark ? <Sun aria-hidden /> : <Moon aria-hidden />}
         </button>
       </header>
-      {settings ? <Settings /> : <Games library={library} />}
+      {settings ? <Settings library={library} /> : <Games library={library} />}
     </main>
   );
   return (

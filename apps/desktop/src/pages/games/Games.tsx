@@ -14,6 +14,13 @@ import {
 import { Browse } from "./Browse";
 import { Board } from "./Board";
 
+const initialQuery: SearchInput = {
+  player: "",
+  kind: "All",
+  result: null,
+  before: null,
+  collection: null,
+};
 const hints = { Pgn: text.pgnHint, Fen: text.fenHint, Manual: text.manualHint };
 const samples = {
   Pgn: "1. e4 e5 2. Nf3 Nc6 *",
@@ -29,13 +36,7 @@ export function useLibrary() {
   const [drafts, setDrafts] = useState({ Pgn: "", Fen: "", Manual: "" });
   const [file, setFile] = useState<Source>();
   const [report, setReport] = useState("");
-  const [query, setQuery] = useState<SearchInput>({
-    player: "",
-    kind: "All",
-    result: null,
-    before: null,
-    collection: null,
-  });
+  const [query, setQuery] = useState(initialQuery);
   const generation = useRef(0);
 
   async function send(
@@ -103,12 +104,23 @@ export function useLibrary() {
     kind,
     report,
     query,
+    backup: (action: LibraryAction) => {
+      const restore = typeof action === "object" && "Restore" in action;
+      void send(
+        null,
+        reply?.revision ?? "0",
+        restore ? initialQuery : query,
+        null,
+        action,
+      );
+      if (restore) setQuery(initialQuery);
+    },
     act: (action: LibraryAction) => {
       if (reply) void send(null, reply.revision, query, null, action);
     },
     board: (action: WorkspaceAction) => {
       void send(null, reply?.revision ?? "0", query, {
-        revision: reply?.board?.view?.revision ?? "0",
+        revision: reply?.board?.revision ?? reply?.board?.view?.revision ?? "0",
         action,
       });
     },

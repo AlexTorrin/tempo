@@ -112,6 +112,7 @@ pub struct WorkspaceView {
 
 #[derive(Serialize, TS)]
 pub struct WorkspaceReply {
+    revision: String,
     notice: WorkspaceNotice,
     view: Option<WorkspaceView>,
 }
@@ -126,6 +127,7 @@ pub fn reply(state: BoardState) -> WorkspaceReply {
         N::Limit => WorkspaceNotice::Limit,
     };
     WorkspaceReply {
+        revision: state.revision.to_string(),
         notice,
         view: state.view.map(|v| WorkspaceView {
             revision: v.revision.to_string(),

@@ -12,6 +12,7 @@ const library = {
     notice: "Ready" as const,
     rows: [],
     exported: null,
+    backups: [],
     collections: ["Избранные партии"],
     entries: [
       {
@@ -26,7 +27,7 @@ const library = {
       },
     ],
     next: null,
-    board: { notice: "Ready" as const, view: null },
+    board: { revision: "0", notice: "Ready" as const, view: null },
   },
   failure: "",
   pending: false,
@@ -40,6 +41,7 @@ const library = {
     collection: null,
   },
   act: () => undefined,
+  backup: () => undefined,
   search: () => undefined,
   board: () => undefined,
   choose: () => Promise.resolve(),

@@ -7,6 +7,7 @@ name = "adapters"
 version = "0.1.0"
 dependencies = [
  "game-library",
+ "libsqlite3-sys",
  "serde_json",
  "sha2",
  "sqlx",

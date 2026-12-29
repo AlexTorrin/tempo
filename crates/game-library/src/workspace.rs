@@ -123,6 +123,7 @@ pub struct BoardView {
 
 #[derive(Debug)]
 pub struct BoardState {
+    pub revision: i64,
     pub notice: BoardNotice,
     pub view: Option<BoardView>,
 }

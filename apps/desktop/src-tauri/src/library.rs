@@ -43,6 +43,12 @@ pub struct LibraryRequest {
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub enum LibraryAction {
+    Backup,
+    ListBackups,
+    Restore {
+        name: String,
+        board: String,
+    },
     Collect {
         game: String,
         name: String,
@@ -113,6 +119,10 @@ pub struct GameEntry {
 
 #[derive(Serialize, TS, Debug, PartialEq)]
 pub enum Notice {
+    BackupFailed,
+    BackupCreated,
+    RestoreFailed,
+    Restored,
     CollectionFailed,
     ExportFailed,
     Collected,
@@ -147,6 +157,7 @@ pub struct Row {
 
 #[derive(Serialize, TS)]
 pub struct LibraryReply {
+    backups: Vec<String>,
     #[serde(skip)]
     pub pgn: Option<String>,
     pub exported: Option<String>,
@@ -225,9 +236,38 @@ pub fn write_export(directory: &Path, pgn: &str) -> io::Result<String> {
     Ok(path.display().to_string())
 }
 
-async fn action(db: &Library, input: &LibraryRequest) -> Result<(Notice, Option<String>), ()> {
+async fn action(
+    db: &Library,
+    input: &LibraryRequest,
+    backups: &mut Vec<String>,
+) -> Result<(Notice, Option<String>), ()> {
     match &input.action {
         None => Ok((Notice::Ready, None)),
+        Some(LibraryAction::Backup) => match db.backup().await {
+            Ok(name) => {
+                backups.push(name);
+                Ok((Notice::BackupCreated, None))
+            }
+            Err(_) => Ok((Notice::BackupFailed, None)),
+        },
+        Some(LibraryAction::ListBackups) => match db.backups() {
+            Ok(names) => {
+                *backups = names;
+                Ok((Notice::Ready, None))
+            }
+            Err(_) => Ok((Notice::BackupFailed, None)),
+        },
+        Some(LibraryAction::Restore { name, board }) => {
+            let notice = match db
+                .restore(name, number(&input.revision)?, number(board)?)
+                .await
+            {
+                Ok(true) => Notice::Restored,
+                Ok(false) => Notice::Conflict,
+                Err(_) => Notice::RestoreFailed,
+            };
+            Ok((notice, None))
+        }
         Some(LibraryAction::Collect { game, name, add }) => {
             let Some(name) = Collection::new(name) else {
                 return Ok((Notice::CollectionFailed, None));
@@ -296,7 +336,8 @@ pub async fn handle(db: &Library, input: LibraryRequest) -> Result<LibraryReply,
         .as_ref()
         .map(WorkspaceInput::validated)
         .transpose()?;
-    let (mut notice, pgn) = action(db, &input).await?;
+    let mut backups = vec![];
+    let (mut notice, pgn) = action(db, &input, &mut backups).await?;
     let mut rows = vec![];
     match input.source.as_ref().map(prepare) {
         Some(Ok(import)) => {
@@ -315,6 +356,7 @@ pub async fn handle(db: &Library, input: LibraryRequest) -> Result<LibraryReply,
     }
     let (summary, page) = db.browse(&search).await.map_err(|_| ())?;
     Ok(LibraryReply {
+        backups,
         pgn,
         exported: None,
         collections: page.collections,

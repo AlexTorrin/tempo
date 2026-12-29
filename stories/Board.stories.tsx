@@ -7,7 +7,7 @@ const meta = {
   title: "Library/Board",
   component: Board,
   args: {
-    state: { notice: "Ready", view: rootView },
+    state: { revision: rootView.revision, notice: "Ready", view: rootView },
     pending: false,
     unavailable: false,
     act: () => undefined,
@@ -41,9 +41,13 @@ export const Narrow: Story = {
 };
 export const Loading: Story = { args: { pending: true } };
 export const Illegal: Story = {
-  args: { state: { notice: "Illegal", view: rootView } },
+  args: {
+    state: { revision: rootView.revision, notice: "Illegal", view: rootView },
+  },
 };
 export const Conflict: Story = {
-  args: { state: { notice: "Conflict", view: rootView } },
+  args: {
+    state: { revision: rootView.revision, notice: "Conflict", view: rootView },
+  },
 };
 export const Unavailable: Story = { args: { unavailable: true } };

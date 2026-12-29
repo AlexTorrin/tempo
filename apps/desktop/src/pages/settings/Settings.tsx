@@ -1,9 +1,21 @@
 import { useEffect, useState } from "react";
 import { RotateCw } from "lucide-react";
-import { getAppInfo, type AppInfo } from "../../shared/ipc";
+import {
+  getAppInfo,
+  type AppInfo,
+  type LibraryAction,
+  type LibraryReply,
+} from "../../shared/ipc";
 import { text } from "../../shared/i18n";
 
-export function Settings() {
+type Controls = {
+  reply?: LibraryReply;
+  pending: boolean;
+  failure: string;
+  backup: (action: LibraryAction) => void;
+};
+
+export function Settings({ library }: { library: Controls }) {
   const [attempt, setAttempt] = useState(0);
   const [info, setInfo] = useState<AppInfo | "error" | null>(null);
 
@@ -48,6 +60,103 @@ export function Settings() {
           <dd>{info.platform}</dd>
         </dl>
       )}
+      <Backups {...library} />
     </section>
+  );
+}
+
+function Backups({ reply, pending, failure, backup }: Controls) {
+  const [listed, setListed] = useState(false);
+  const notice = reply?.notice;
+  const failed =
+    notice === "BackupFailed" ||
+    notice === "RestoreFailed" ||
+    notice === "Conflict";
+  return (
+    <section className="backups">
+      <h2>{text.backups}</h2>
+      <p>{text.backupHint}</p>
+      <button disabled={pending || !reply} onClick={() => backup("Backup")}>
+        {text.createBackup}
+      </button>
+      <button
+        disabled={pending}
+        onClick={() => {
+          setListed(true);
+          backup("ListBackups");
+        }}
+      >
+        {text.listBackups}
+      </button>
+      {pending ? (
+        <p role="status">{text.loading}</p>
+      ) : failure ? (
+        <p role="alert">{text.backupUnknown}</p>
+      ) : failed ? (
+        <p role="alert">{text[notice]}</p>
+      ) : (
+        reply && (
+          <Snapshot
+            key={reply.request}
+            reply={reply}
+            backup={backup}
+            listed={listed}
+          />
+        )
+      )}
+    </section>
+  );
+}
+
+function Snapshot({
+  reply,
+  backup,
+  listed,
+}: Pick<Controls, "backup"> & { reply: LibraryReply; listed: boolean }) {
+  const [name, setName] = useState(reply.backups?.[0]);
+  const [confirm, setConfirm] = useState(false);
+  if (reply.notice === "Restored") return <p role="status">{text.Restored}</p>;
+  if (!name) return listed ? <p role="status">{text.noBackups}</p> : null;
+  return (
+    <>
+      {reply.notice === "BackupCreated" && (
+        <p role="status">{text.BackupCreated}</p>
+      )}
+      <label>
+        {text.selectBackup}
+        <select
+          disabled={confirm}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        >
+          {reply.backups.map((file) => (
+            <option key={file} value={file}>
+              {new Date(Number(file.slice(0, 13))).toLocaleString(
+                document.documentElement.lang === "en" ? "en" : "ru",
+              )}{" "}
+              · {file.slice(14, 22)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <code>backups/{name}</code>
+      {confirm ? (
+        <>
+          <p role="alert">{text.restoreWarning}</p>
+          <button onClick={() => setConfirm(false)}>
+            {text.cancelRestore}
+          </button>
+          <button
+            onClick={() =>
+              backup({ Restore: { name, board: reply.board.revision } })
+            }
+          >
+            {text.confirmRestore}
+          </button>
+        </>
+      ) : (
+        <button onClick={() => setConfirm(true)}>{text.restore}</button>
+      )}
+    </>
   );
 }

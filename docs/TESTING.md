@@ -105,6 +105,23 @@ another source of the same game and verify that annotations stay separate.
 The native smoke blocks the export directory, retries, checks the saved
 file and exercises membership across restart in a temporary profile.
 
+### 01B.4 online backup and restore
+
+Use a disposable profile. Follow 01B.3 through adding Training, flip the
+board with the c4 hypothesis selected, then create a backup in Settings.
+Keep the original file and name from the app-data `backups/` directory.
+Remove the membership. List backups, select the saved identifier, start
+restore and cancel. Check that the membership is still absent.
+
+In the disposable profile only, replace the backup with invalid bytes under
+the same name. Confirm replacement: expect a recoverable error and unchanged
+games. Put the original file back, refresh the list and confirm again.
+Restart: Training, the c4 hypothesis and orientation should be back.
+The native smoke exercises corruption, recovery and restart. Vitest checks
+keyboard cancellation and renewed confirmation. Adapter tests also cover
+missing files, symlinks on Unix, incompatible versions, malformed data,
+stale confirmations from another pool and rollback.
+
 ### Suite coverage
 - Replay PGN including branches, underpromotion, en passant, both castlings, repetition and illegal tokens. Property-test replay/undo and SAN round trips.
 - Fake UCI transcript handles black-to-move scores, mate, missing MultiPV, stale bestmove and timeout. Real local engine smoke checks legality, no brittle exact score.
