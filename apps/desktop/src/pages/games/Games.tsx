@@ -14,6 +14,7 @@ import {
 import { Accounts } from "./Accounts";
 import { Browse } from "./Browse";
 import { Board } from "./Board";
+import { Coach, useCoach } from "./Coach";
 
 const initialQuery: SearchInput = {
   player: "",
@@ -50,6 +51,10 @@ export function useLibrary() {
   const [query, setQuery] = useState(initialQuery);
   const generation = useRef(0);
   const [statusFailed, setStatusFailed] = useState(false);
+  const coach = useCoach(
+    reply?.board?.revision ?? reply?.board?.view?.revision ?? "0",
+    () => void send(null, reply?.revision ?? "0"),
+  );
 
   useEffect(() => {
     if (pending || !reply?.progress) return;
@@ -162,16 +167,18 @@ export function useLibrary() {
     void send(source, reply.revision, first);
   }
   return {
+    coach,
     reply,
     statusFailed,
     failure,
-    pending,
+    pending: pending || coach.busy,
     refreshing,
     kind,
     report,
     query,
     backup: (action: LibraryAction) => {
       const restore = typeof action === "object" && "Restore" in action;
+      if (restore) coach.select("");
       void send(
         null,
         reply?.revision ?? "0",
@@ -183,11 +190,19 @@ export function useLibrary() {
     },
     act: (action: LibraryAction) => {
       if (!reply) return;
+      if (
+        typeof action === "object" &&
+        "Accounts" in action &&
+        typeof action.Accounts === "object" &&
+        "Configure" in action.Accounts
+      )
+        coach.select("");
       const next = refreshTarget(action) ? { ...query, before: null } : query;
       setQuery(next);
       void send(null, reply.revision, next, null, action);
     },
     board: (action: WorkspaceAction) => {
+      coach.reset();
       void send(null, reply?.revision ?? "0", query, {
         revision: reply?.board?.revision ?? reply?.board?.view?.revision ?? "0",
         action,
@@ -374,11 +389,19 @@ function Totals({ reply }: { reply?: LibraryReply }) {
   );
 }
 
-export function Games({ library: l }: { library: Model }) {
+function Workspace({ library: l }: { library: Model }) {
   return (
-    <div className="games">
+    <>
+      {l.reply && (
+        <Coach
+          model={l.coach}
+          reply={l.reply}
+          disabled={l.pending || !!l.failure}
+        />
+      )}
       {l.reply?.board && (
         <Board
+          coach={l.coach}
           state={l.reply.board}
           pending={l.pending}
           unavailable={!!l.failure}
@@ -387,6 +410,14 @@ export function Games({ library: l }: { library: Model }) {
         />
       )}
       <SourceActions library={l} />
+    </>
+  );
+}
+
+export function Games({ library: l }: { library: Model }) {
+  return (
+    <div className="games">
+      <Workspace library={l} />
       <div className="overview">
         <Totals reply={l.reply} />
         <span>

@@ -1,5 +1,6 @@
 import {
   commands,
+  type CoachAction,
   type AppInfo,
   type EngineAction,
   type Source,
@@ -10,6 +11,8 @@ import {
 
 export type { AppInfo, Source, LibraryAction };
 export type {
+  CoachReply,
+  CoachAction,
   EngineResult,
   MoveReport,
   ReviewPass,
@@ -23,6 +26,26 @@ export type {
 export const getAppInfo = commands.get_app_info;
 
 const session = crypto.randomUUID();
+let turn = 0;
+export function coachTurn(revision: string, account: string | null) {
+  const request = ++turn;
+  return async (action: CoachAction) => {
+    const reply = await commands.coach({
+      session,
+      request,
+      revision,
+      account,
+      action,
+    });
+    if (
+      reply.session !== session ||
+      reply.request !== request ||
+      reply.revision !== revision
+    )
+      throw new Error("Unmatched coach reply");
+    return reply;
+  };
+}
 export async function stockfish(
   revision: string,
   request: string,

@@ -27,7 +27,8 @@
             "allow-get-app-info",
             "allow-local-library",
             "allow-stockfish",
-            "allow-model-settings"
+            "allow-model-settings",
+            "allow-coach"
           ]
         }
       ],

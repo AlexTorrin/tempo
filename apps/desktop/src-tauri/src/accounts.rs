@@ -48,6 +48,7 @@ pub enum AccountAction {
 
 #[derive(Serialize, TS)]
 pub struct AccountRow {
+    id: String,
     minutes: Option<u16>,
     site: Site,
     username: String,
@@ -62,6 +63,7 @@ pub async fn rows(db: &Library) -> Result<Vec<AccountRow>, ()> {
         .map_err(|_| ())?
         .into_iter()
         .map(|a| AccountRow {
+            id: a.id.to_string(),
             minutes: a.sync_minutes.map(|m| m as u16),
             site: match a.platform {
                 Platform::Lichess => Site::Lichess,

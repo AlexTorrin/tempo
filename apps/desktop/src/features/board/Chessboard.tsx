@@ -25,10 +25,12 @@ export function Chessboard({
   view,
   disabled,
   onMove,
+  arrow,
 }: {
   view: WorkspaceView;
   disabled: boolean;
   onMove: (move: string) => void;
+  arrow?: string;
 }) {
   const element = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -54,11 +56,23 @@ export function Chessboard({
       },
       premovable: { enabled: false },
       predroppable: { enabled: false },
-      drawable: { enabled: false, visible: false },
+      drawable: {
+        enabled: false,
+        visible: !!arrow,
+        autoShapes: arrow
+          ? [
+              {
+                orig: arrow.slice(0, 2) as Key,
+                dest: arrow.slice(2, 4) as Key,
+                brush: "green",
+              },
+            ]
+          : [],
+      },
       disableContextMenu: true,
     });
     return () => api.destroy();
-  }, [view, disabled, onMove]);
+  }, [view, disabled, onMove, arrow]);
   return (
     <div role="img" aria-label={text.chessboard} className="board-surface">
       <div ref={element} className="cg-wrap" aria-hidden="true" />

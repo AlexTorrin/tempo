@@ -1,4 +1,5 @@
 export { models } from "./models";
+export { coach } from "./coach";
 const en = {
   schedule: "Automatic refresh (minutes)",
   unscheduled: "Off",

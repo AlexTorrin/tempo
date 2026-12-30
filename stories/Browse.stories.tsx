@@ -1,8 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Games } from "../apps/desktop/src/pages/games";
+import { idleCoach } from "./coach";
 import "../apps/desktop/src/app/style.css";
 
 const library = {
+  coach: idleCoach,
   refreshing: "",
   statusFailed: false,
   reply: {
@@ -17,6 +19,7 @@ const library = {
     accounts: [
       {
         site: "Lichess" as const,
+        id: "1",
         username: "A_long_public_username_for_narrow_screens",
         white: "0",
         black: "0",

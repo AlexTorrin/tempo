@@ -41,6 +41,133 @@ function engineReply(args: unknown, result: unknown) {
   return Promise.resolve({ ...input, result });
 }
 
+const card = {
+  Card: {
+    overlay: "4",
+    run: "42",
+    length: 2,
+    san: "e4",
+    uci: "e2e4",
+    compare: true,
+    predict: false,
+  },
+};
+
+test("coach asks for an ambiguous account and reloads the opened source", async () => {
+  const user = userEvent.setup();
+  const accounts = ["Alice", "Bob"].map((username, i) => ({
+    id: String(i + 1),
+    username,
+    site: "Lichess",
+    white: "1",
+    black: "1",
+    minutes: null,
+  }));
+  vi.mocked(invoke)
+    .mockImplementationOnce((_, args) =>
+      Promise.resolve({
+        ...reply(args),
+        accounts,
+        board: { revision: "0", notice: "Ready", view: null },
+      }),
+    )
+    .mockImplementationOnce((_, args) => coachReply(args, "ChooseAccount"))
+    .mockImplementationOnce((_, args) =>
+      coachReply(args, {
+        Opened: { revision: "1", white: false, utc: "1767268800" },
+      }),
+    )
+    .mockImplementationOnce((_, args) =>
+      Promise.resolve({ ...reply(args), accounts }),
+    );
+  render(<App />);
+  const loss = await screen.findByText(
+    "Открой моё последнее поражение в рапиде",
+  );
+  await user.click(loss);
+  await screen.findByText(/Выберите аккаунт и повторите запрос/);
+  await user.selectOptions(screen.getByLabelText("Аккаунт для разбора"), "2");
+  await user.click(loss);
+  await screen.findByText(rootView.fen);
+  screen.getByText(/Вы играли чёрными/);
+  expect(vi.mocked(invoke).mock.calls[2][1]).toMatchObject({
+    input: { account: "2", action: "Loss", revision: "0" },
+  });
+});
+
+function coachReply(args: unknown, result: unknown) {
+  const { input } = args as { input: object };
+  return Promise.resolve({
+    ...input,
+    result,
+    events: [{ sequence: "9", millis: "5", stage: { Tool: "board.annotate" } }],
+  });
+}
+
+test("coach recovers, shows evidence and exits the verified preview with Escape", async () => {
+  const user = userEvent.setup();
+  const fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+  vi.mocked(invoke)
+    .mockImplementationOnce((_, args) => Promise.resolve(reply(args)))
+    .mockRejectedValueOnce(new Error("lost"))
+    .mockImplementationOnce((_, args) => coachReply(args, card))
+    .mockImplementationOnce((_, args) =>
+      coachReply(args, {
+        Frame: { sequence: "5", steps: 1, fen, san: "e4", uci: "e2e4" },
+      }),
+    )
+    .mockImplementationOnce((_, args) => coachReply(args, "Restored"));
+  render(<App />);
+  const ask = await screen.findByText("Покажи проверенный вариант");
+  await user.click(ask);
+  await screen.findByText(/Запрос не выполнен/);
+  await user.click(ask);
+  await screen.findByText(/Сравните две позиции/);
+  screen.getByText(/board.annotate/);
+  screen.getByText(/e4 \(e2e4\)/);
+  expect(document.querySelector(".board-surface svg line")).not.toBeNull();
+  await user.click(screen.getByText("Показать следующий ход"));
+  await screen.findByText(fen);
+  expect(document.querySelector(".board-surface svg line")).toBeNull();
+  await user.keyboard("{Escape}");
+  await screen.findByText(rootView.fen);
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: {
+      action: { Seek: { sequence: "5", steps: 0, run: "42", overlay: "4" } },
+    },
+  });
+  expect(screen.queryByText("Показать следующий ход")).toBeNull();
+});
+
+test("a late coach card after cancellation cannot start playback", async () => {
+  const user = userEvent.setup();
+  let finish: () => void = () => {
+    throw new Error("Missing turn");
+  };
+  vi.mocked(invoke)
+    .mockImplementationOnce((_, args) => Promise.resolve(reply(args)))
+    .mockImplementationOnce(
+      (_, args) =>
+        new Promise((resolve) => {
+          finish = () => resolve(coachReply(args, card));
+        }),
+    )
+    .mockImplementation((_, args) => coachReply(args, "Progress"));
+  render(<App />);
+  await user.click(await screen.findByText("Покажи проверенный вариант"));
+  await user.click(screen.getByText("Отменить запрос"));
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: { action: "Cancel" },
+  });
+  await act(async () => {
+    finish();
+    await Promise.resolve();
+  });
+  await screen.findByText(/Запрос отменён/);
+  expect(screen.queryByText("Показать следующий ход")).toBeNull();
+  screen.getByText(rootView.fen);
+});
+
 test("partial review withholds scores, retries refresh and ignores a late report", async () => {
   const user = userEvent.setup();
   const report = {

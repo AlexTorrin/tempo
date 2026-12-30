@@ -222,6 +222,7 @@ p {
   padding: 12px 0;
   overflow-wrap: anywhere;
 }
+.workspace fieldset,
 .accounts fieldset,
 .source-actions fieldset {
   min-width: 0;
@@ -246,10 +247,21 @@ p {
   color: var(--muted);
 }
 .workspace {
+  overflow-wrap: anywhere;
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 12px;
   margin-bottom: 20px;
+}
+.workspace [role="log"] {
+  border-inline-start: 2px solid var(--border);
+  padding-inline-start: 12px;
+}
+.workspace [role="log"] p:nth-child(odd) {
+  color: var(--muted);
+}
+.workspace details ol {
+  font-variant-numeric: tabular-nums;
 }
 .workspace input,
 .workspace select {

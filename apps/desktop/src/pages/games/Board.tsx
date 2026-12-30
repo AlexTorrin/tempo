@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Chessboard } from "../../features/board";
 import { Analysis } from "./Analysis";
+import { Playback, type useCoach } from "./Coach";
 import type {
   WorkspaceAction,
   WorkspaceReply,
@@ -9,6 +10,7 @@ import type {
 import { text } from "../../shared/i18n";
 
 interface Model {
+  coach: ReturnType<typeof useCoach>;
   state: WorkspaceReply;
   pending: boolean;
   unavailable: boolean;
@@ -194,14 +196,80 @@ function useSourceScroll(view: WorkspaceView | null) {
   return workspace;
 }
 
-export function Board({ state, pending, unavailable, act, refresh }: Model) {
+function boardKeys(
+  event: React.KeyboardEvent,
+  disabled: boolean,
+  act: Model["act"],
+) {
+  if (
+    disabled ||
+    (event.target instanceof HTMLElement &&
+      event.target.closest("input,textarea,select"))
+  )
+    return;
+  const action = { ArrowLeft: "Back", ArrowRight: "Forward", Home: "First" }[
+    event.key
+  ];
+  if (action === "Back" || action === "Forward" || action === "First") {
+    event.preventDefault();
+    act(action);
+  }
+}
+
+function CurrentPosition({
+  coach,
+  view,
+  disabled,
+  act,
+}: Pick<Model, "coach" | "act"> & { view: WorkspaceView; disabled: boolean }) {
+  const preview = coach.active;
+  if (!preview)
+    return (
+      <>
+        <p role="status">
+          {view.path.at(-1)?.san ?? text.firstPosition} ·{" "}
+          {view.path.at(-1)?.hypothesis ? text.hypothesis : text.importedLine}
+        </p>
+        <Position
+          key={view.revision}
+          view={view}
+          disabled={disabled}
+          act={act}
+        />
+      </>
+    );
+  const fen = preview.frame?.fen ?? view.fen;
+  return (
+    <>
+      <Chessboard
+        view={{ ...view, fen, legal: [] }}
+        disabled
+        onMove={() => undefined}
+        arrow={preview.frame ? undefined : preview.card.uci}
+      />
+      <Playback model={coach} />
+      <p className="position-fen" aria-label={text.positionFen}>
+        {fen}
+      </p>
+    </>
+  );
+}
+
+export function Board({
+  state,
+  pending,
+  unavailable,
+  act,
+  refresh,
+  coach,
+}: Model) {
   const view = state.view;
   const workspace = useSourceScroll(view);
   if (!view)
     return state.notice === "Ready" ? null : (
       <p role="alert">{notices[state.notice]}</p>
     );
-  const disabled = pending || unavailable;
+  const disabled = pending || unavailable || !!coach.active;
   return (
     <section
       ref={workspace}
@@ -209,23 +277,7 @@ export function Board({ state, pending, unavailable, act, refresh }: Model) {
       aria-label={text.boardWorkspace}
       tabIndex={0}
       aria-busy={pending}
-      onKeyDown={(event) => {
-        if (
-          disabled ||
-          (event.target instanceof HTMLElement &&
-            event.target.closest("input,textarea,select"))
-        )
-          return;
-        const action = {
-          ArrowLeft: "Back",
-          ArrowRight: "Forward",
-          Home: "First",
-        }[event.key];
-        if (!action) return;
-        event.preventDefault();
-        if (action === "Back" || action === "Forward" || action === "First")
-          act(action);
-      }}
+      onKeyDown={(event) => boardKeys(event, disabled, act)}
     >
       <h2>
         {text.boardWorkspace} · #{view.game}
@@ -241,11 +293,12 @@ export function Board({ state, pending, unavailable, act, refresh }: Model) {
           </button>
         </div>
       )}
-      <p role="status">
-        {view.path.at(-1)?.san ?? text.firstPosition} ·{" "}
-        {view.path.at(-1)?.hypothesis ? text.hypothesis : text.importedLine}
-      </p>
-      <Position key={view.revision} view={view} disabled={disabled} act={act} />
+      <CurrentPosition
+        coach={coach}
+        view={view}
+        disabled={disabled}
+        act={act}
+      />
       <fieldset disabled={disabled}>
         <Navigation view={view} act={act} />
         <Source view={view} act={act} />

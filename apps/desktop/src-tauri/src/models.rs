@@ -146,6 +146,22 @@ struct State {
 }
 
 impl Models {
+    pub async fn explanation(&self) -> Option<(LmStudio, llm::LocalRoutes)> {
+        let state = self.state.try_lock().ok()?;
+        let (address, route) = state.local[0].as_ref()?;
+        Some((
+            studio(address).ok()?,
+            llm::LocalRoutes {
+                explain: Some(LocalRoute {
+                    model: route.model.clone(),
+                    mode: route.mode,
+                    max_tokens: route.max_tokens,
+                }),
+                summarize: None,
+            },
+        ))
+    }
+
     fn cancel(&self) {
         if let Some(token) = self.active.lock().unwrap().as_ref() {
             token.cancel();

@@ -14,6 +14,8 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
+agent-runtime = { path = "../../../crates/agent-runtime", version = "0.1.0" }
+plugins = { path = "../../../crates/plugins", version = "0.1.0" }
 llm = { path = "../../../crates/llm", version = "0.1.0" }
 chess-core = { path = "../../../crates/chess-core", version = "0.1.0" }
 analysis = { path = "../../../crates/analysis", version = "0.1.0" }

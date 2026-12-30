@@ -721,12 +721,14 @@ name = "desktop"
 version = "0.1.0"
 dependencies = [
  "adapters",
+ "agent-runtime",
  "analysis",
  "chess-core",
  "engine",
  "game-library",
  "gtk",
  "llm",
+ "plugins",
  "proptest",
  "serde",
  "serde_json",

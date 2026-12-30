@@ -9,15 +9,16 @@ use ts_rs::TS;
 
 #[derive(Default)]
 pub struct Service {
+    pub coach: crate::coach::Host,
     pub accounts: crate::accounts::Accounts,
     pub selected: Mutex<Option<Selection>>,
     active: Mutex<Option<(String, String, CancellationToken)>>,
 }
 
 pub struct Selection {
-    session: String,
+    pub session: String,
     id: String,
-    queue: Queue,
+    pub queue: Queue,
 }
 
 #[derive(Deserialize, TS)]
@@ -142,7 +143,7 @@ async fn snapshot(db: &Library, revision: &str) -> Result<BoardView, EngineResul
 }
 
 impl Service {
-    async fn execute(
+    pub(crate) async fn execute(
         &self,
         db: &Library,
         input: &EngineInput,
@@ -186,6 +187,7 @@ impl Service {
                 .quick
                 .install(input.session.clone(), queue.clone())
                 .await;
+            self.coach.reset().await;
             *selected = Some(Selection {
                 session: input.session.clone(),
                 id: input.request.clone(),

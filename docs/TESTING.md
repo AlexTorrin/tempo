@@ -15,6 +15,26 @@ Follow LINUX.md once online. The pnpm install policy allows esbuild and leaves L
 
 ## Required regressions
 
+### 04B.5 desktop coach
+
+Run `cargo test --locked -p desktop desktop_coach -- --nocapture` for a
+temporary account, SQLite library and scripted Stockfish. Confirm opening
+the latest Black rapid loss without a binary, recovery after selection,
+an e4 arrow, e4 e5 playback and restoration at revision 1 with only d4
+in the source. A duplicate sequence and a seek after reset must fail.
+Check cancellation scope and that PGN instructions stay out of activity.
+
+Run `pnpm exec vitest run` for account selection, IPC failure, retry,
+late cancellation and Escape. The Linux smoke test previews e5 from a
+c4 hypothesis and verifies the original FEN after restoration.
+
+Manual: in Games with a previously synchronized account, ask the coach
+to open the last rapid loss. Choose an account if needed. Select a trusted
+Stockfish below the board and request a verified line. Inspect tool activity,
+advance the line, then press Escape. The original source and branches must
+remain intact. With no accounts, open any imported game to try playback
+offline. No LM Studio or cloud credentials are required.
+
 ### 04B.4 bounded coach turns
 
 Run `cargo test --locked -p agent-runtime` and

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Board } from "../apps/desktop/src/pages/games";
+import { idleCoach } from "./coach";
 import { rootView } from "../apps/desktop/tests/fixtures/workspace";
 import "../apps/desktop/src/app/style.css";
 
@@ -7,6 +8,7 @@ const meta = {
   title: "Library/Board",
   component: Board,
   args: {
+    coach: idleCoach,
     state: { revision: rootView.revision, notice: "Ready", view: rootView },
     pending: false,
     unavailable: false,
