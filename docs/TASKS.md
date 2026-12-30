@@ -116,6 +116,13 @@ Planned verification slices (parent acceptance remains unchanged):
 ## 06A · Persistent coach
 Implement four memory scopes, session branches, FTS5, persona editor and reset. Restore selected game, move and conversation. Forget a derived claim with dependent summaries.
 
+Planned verification slices (parent acceptance remains unchanged):
+
+1. Persist scoped notes, player statements, derived claims and dependent summaries. Verify source identity, literal FTS5 search, edits, transitive forgetting, restart and backup restore through the Rust facade.
+2. Persist branching coach sessions and messages with exact board checkpoints. Verify atomic resume, branch isolation and stale revisions.
+3. Expose memory inspection, editing, export, forgetting and persona editing/reset through generated IPC and localized controls. Verify capability isolation.
+4. Connect desktop conversations and session branches, demonstrate offline restart at the selected game and move, and exercise recovery and dependent forgetting in the UI.
+
 ## 06B · MVP lesson
 Deliver full PRODUCT lesson in Russian. Wait for a move, allow another sound line, explain, save takeaway and resume offline. Run the entire quality suite and record a Linux walkthrough.
 

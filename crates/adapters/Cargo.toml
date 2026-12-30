@@ -11,6 +11,7 @@ workspace = true
 loopback-tests = []
 
 [dependencies]
+memory = { version = "0.1.0", path = "../memory" }
 agent-runtime = { version = "0.1.0", path = "../agent-runtime" }
 plugins = { version = "0.1.0", path = "../plugins" }
 llm = { version = "0.1.0", path = "../llm" }

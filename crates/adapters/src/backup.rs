@@ -189,6 +189,8 @@ async fn verify(db: &mut Db) -> Result<(), Error> {
             AND NOT EXISTS(SELECT * FROM d EXCEPT SELECT * FROM c)
             AND (SELECT count(*) FROM snapshot.workspace)=1
             AND (SELECT count(*) FROM snapshot.collection_state)=1
+            AND NOT EXISTS(SELECT 1 FROM snapshot.memories m WHERE (m.kind='summary')
+                <> EXISTS(SELECT 1 FROM snapshot.memory_inputs i WHERE i.summary=m.id))
             AND NOT EXISTS(SELECT 1 FROM snapshot.records
                            WHERE tags IS NOT NULL AND NOT json_valid(tags))
             AND NOT EXISTS(SELECT 1 FROM snapshot.nodes WHERE NOT json_valid(comments))",
@@ -226,6 +228,8 @@ async fn replace(db: &mut Db, expected: i64, board: i64) -> Result<(), Error> {
          DELETE FROM main.accounts;
          DELETE FROM main.online_games;
          DELETE FROM main.review_nodes;
+         DELETE FROM main.memory_search;
+         DELETE FROM main.memories;
          DELETE FROM main.nodes;
          DELETE FROM main.positions;
          DELETE FROM main.records;
@@ -247,6 +251,9 @@ BEGIN SELECT RAISE(ABORT, 'immutable import'); END;
          INSERT INTO main.records SELECT * FROM snapshot.records;
          INSERT INTO main.positions SELECT * FROM snapshot.positions;
          INSERT INTO main.nodes SELECT * FROM snapshot.nodes;
+         INSERT INTO main.memories SELECT * FROM snapshot.memories;
+         INSERT INTO main.memory_inputs SELECT * FROM snapshot.memory_inputs;
+         INSERT INTO main.memory_search(rowid,body) SELECT id,body FROM main.memories;
          INSERT INTO main.move_reviews SELECT * FROM snapshot.move_reviews;
          INSERT INTO main.review_nodes SELECT * FROM snapshot.review_nodes;
          INSERT INTO main.memberships SELECT * FROM snapshot.memberships;

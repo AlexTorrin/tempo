@@ -162,7 +162,8 @@ async fn migration_connects_existing_accounts_and_reconnect_preserves_progress()
     db.close().await;
     let mut conn = inspect(dir.path()).await;
     sqlx::raw_sql(
-        "DROP TABLE quick_jobs;
+        "DROP TABLE memory_search; DROP TABLE memory_inputs; DROP TABLE memories;
+        DROP TABLE quick_jobs;
         DROP TABLE sync_jobs;
         ALTER TABLE accounts DROP COLUMN connected;
         DELETE FROM _sqlx_migrations WHERE version>=8;

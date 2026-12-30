@@ -1,5 +1,18 @@
 # Quality gates
 
+## 06A.1 · Scoped memory walkthrough
+
+After `source .local/env`, run `cargo test --locked -p adapters --test memory`.
+`restart_forget_and_rebuild_from_backup` imports e4, saves a profile pattern
+and two nested summaries, reopens SQLite and finds the source by uppercase
+Cyrillic phrase. A stale deletion leaves both summaries available. A current
+deletion clears the chain, a confirmed restore recreates it, and correction
+replaces the inference with a searchable player statement. The other fixtures
+check isolation, hostile search syntax, rollback, stale ranking and raw FTS5
+row IDs. This walkthrough uses the Rust port and temporary profiles.
+
+## Baseline
+
 At 00A just check must run real rustfmt --check via cargo fmt --all -- --check, cargo clippy --workspace --all-targets -- -D warnings, cargo test --workspace, pinned Prettier, typed ESLint, TypeScript strict checks, Vitest with Testing Library and binding drift check. Bootstrap one real test per side. No empty-pass flags.
 At 00B add cargo nextest run --workspace plus doctests, proptest, Knip, dependency-cruiser, boundaries, Cargo graph check, Storybook build, Playwright and Linux Tauri smoke with a virtual display. Use reproducible fixtures, browser IPC doubles only in tests. Real desktop smoke must observe the Rust app version. Define just arch, just test, just check and just audit. Run cargo-deny licenses, bans and sources locally. Refresh advisory data in the networked audit job, report freshness separately. Do not make offline checks depend on hosted APIs.
 Lefthook pre-commit runs fast formatting and lint checks. Private GitHub Actions on PR and main runs locked installs, just check and just audit on Linux with native libraries. Use read-only contents permission, pin actions, no real data or secrets. Track complexity limits and narrow generated-code exclusions. Reject undocumented suppressions.

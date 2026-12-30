@@ -9,6 +9,7 @@ mod cache;
 mod export;
 mod lm_studio;
 pub use lm_studio::LmStudio;
+mod memories;
 mod online;
 mod openai;
 pub use openai::{ApiKey, CloudPreview, CloudReport, OpenAi, Purpose};
@@ -85,7 +86,7 @@ mod tests {
             .fetch_one(&library.0)
             .await
             .unwrap();
-        assert_eq!(version, 10);
+        assert_eq!(version, 11);
         sqlx::query("UPDATE _sqlx_migrations SET checksum=x'00' WHERE version=1")
             .execute(&library.0)
             .await
