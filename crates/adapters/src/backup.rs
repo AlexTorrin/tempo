@@ -189,6 +189,7 @@ async fn verify(db: &mut Db) -> Result<(), Error> {
             AND NOT EXISTS(SELECT * FROM d EXCEPT SELECT * FROM c)
             AND (SELECT count(*) FROM snapshot.workspace)=1
             AND (SELECT count(*) FROM snapshot.collection_state)=1
+            AND (SELECT count(*) FROM snapshot.coach_persona)=1
             AND NOT EXISTS(SELECT 1 FROM snapshot.memories m WHERE (m.kind='summary')
                 <> EXISTS(SELECT 1 FROM snapshot.memory_inputs i WHERE i.summary=m.id))
             AND NOT EXISTS(SELECT 1 FROM snapshot.records
@@ -221,6 +222,8 @@ async fn replace(db: &mut Db, expected: i64, board: i64) -> Result<(), Error> {
          DELETE FROM main.engine_runs;
          INSERT INTO main.engine_runs SELECT * FROM snapshot.engine_runs;
          DELETE FROM main.workspace;
+         DELETE FROM main.coach_persona;
+         INSERT INTO main.coach_persona SELECT * FROM snapshot.coach_persona;
          DELETE FROM main.dialogue_sessions;
          DELETE FROM main.dialogue_turns;
          DELETE FROM main.memberships;
@@ -272,6 +275,7 @@ BEGIN SELECT RAISE(ABORT, 'immutable import'); END;
         .execute(&mut *db)
         .await?;
     store::summary(db).await?;
+    crate::memories::persona(db).await?;
     workspace::validate_cursor(db).await?;
     Ok(())
 }
@@ -386,6 +390,7 @@ mod tests {
             "UPDATE nodes SET comments='broken'",
             "INSERT INTO memberships(name,game_id) VALUES('bad',99)",
             "UPDATE workspace SET revision=9223372036854775807",
+            "DELETE FROM coach_persona",
         ] {
             let path = directory.join(db.backup().await.unwrap());
             let mut other = Db::connect_with(

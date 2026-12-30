@@ -1,3 +1,4 @@
+import { Memories } from "./Memories";
 import { Models } from "./Models";
 import { useEffect, useState } from "react";
 import { RotateCw } from "lucide-react";
@@ -5,6 +6,7 @@ import {
   getAppInfo,
   type AppInfo,
   type LibraryAction,
+  type SearchInput,
   type LibraryReply,
 } from "../../shared/ipc";
 import { text } from "../../shared/i18n";
@@ -14,6 +16,8 @@ type Controls = {
   pending: boolean;
   failure: string;
   backup: (action: LibraryAction) => void;
+  query: SearchInput;
+  search: (query: SearchInput) => void;
 };
 
 export function Settings({ library }: { library: Controls }) {
@@ -62,6 +66,13 @@ export function Settings({ library }: { library: Controls }) {
         </dl>
       )}
       <Backups {...library} />
+      <Memories
+        key={
+          library.reply?.notice === "Restored" ? library.reply.request : "live"
+        }
+        view={library.reply?.board?.view ?? null}
+        refresh={() => library.search(library.query)}
+      />
       <Models offline={library.reply?.offline ?? true} />
     </section>
   );

@@ -75,6 +75,28 @@ pub struct Entry {
 pub struct Page {
     pub revision: i64,
     pub entries: Vec<Entry>,
+    pub more: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tone {
+    Friendly,
+    Strict,
+    #[default]
+    Socratic,
+    Adaptive,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Persona {
+    pub tone: Tone,
+    pub prompt: String,
+}
+
+impl Persona {
+    pub fn valid(&self) -> bool {
+        self.prompt.is_empty() || valid_text(&self.prompt, 1024)
+    }
 }
 
 pub enum Change {
@@ -86,6 +108,18 @@ pub enum Change {
 
 pub trait MemoryStore {
     type Error;
+    /// Settings reads notes and style at a single library revision.
+    fn inspect(
+        &self,
+        scope: Scope,
+        phrase: Option<&str>,
+        offset: u32,
+    ) -> impl Future<Output = Result<(Page, Persona), Self::Error>> + Send;
+    fn set_persona(
+        &self,
+        revision: i64,
+        persona: Persona,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
     fn recall(
         &self,
         scope: Scope,

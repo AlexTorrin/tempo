@@ -1,3 +1,4 @@
+export { memories } from "./memories";
 export { models } from "./models";
 export { coach } from "./coach";
 const en = {

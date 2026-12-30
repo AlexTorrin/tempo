@@ -1,5 +1,7 @@
 use crate::{Library, store};
-use memory::{Change, Entry, MemoryStore, Note, Origin, Page, Scope, Source, valid_text};
+use memory::{
+    Change, Entry, MemoryStore, Note, Origin, Page, Persona, Scope, Source, Tone, valid_text,
+};
 use sqlx::{Error, Row, SqliteConnection as Db, query, query_scalar, sqlite::SqliteRow};
 
 fn invalid() -> Error {
@@ -20,8 +22,109 @@ async fn resolve(db: &mut Db, source: Option<Source>) -> Result<Option<i64>, Err
     .map(Some)
 }
 
+pub(crate) async fn persona(db: &mut Db) -> Result<Persona, Error> {
+    let (tone, prompt): (String, String) =
+        sqlx::query_as("SELECT tone,prompt FROM coach_persona WHERE id=1")
+            .fetch_one(db)
+            .await?;
+    let tone = match tone.as_str() {
+        "friendly" => Tone::Friendly,
+        "strict" => Tone::Strict,
+        "socratic" => Tone::Socratic,
+        "adaptive" => Tone::Adaptive,
+        _ => return Err(invalid()),
+    };
+    let value = Persona { tone, prompt };
+    value.valid().then_some(value).ok_or_else(invalid)
+}
+
+pub(crate) fn label(tone: Tone) -> &'static str {
+    match tone {
+        Tone::Friendly => "friendly",
+        Tone::Strict => "strict",
+        Tone::Socratic => "socratic",
+        Tone::Adaptive => "adaptive",
+    }
+}
+
+async fn page(
+    db: &mut Db,
+    scope: Scope,
+    source: Option<Source>,
+    phrase: Option<&str>,
+    offset: u32,
+) -> Result<Page, Error> {
+    let phrase = match phrase {
+        None => None,
+        Some(s) if valid_text(s, 256) => Some(format!("\"{}\"", s.replace('"', "\"\""))),
+        _ => return Err(invalid()),
+    };
+    let revision = store::summary(db).await?.revision;
+    let node = resolve(db, source).await?;
+    let rows = query(
+        "SELECT m.*,n.record_id,r.game_id,
+                (kind='pattern' AND reviewed < unixepoch('now','-90 days')) AS stale
+         FROM memories m LEFT JOIN nodes n ON m.node=n.id
+         LEFT JOIN records r ON r.id=n.record_id
+         WHERE scope=?1 AND (?2 IS NULL OR node=?2)
+         AND (?3 IS NULL OR m.id IN
+             (SELECT rowid FROM memory_search WHERE memory_search MATCH ?3))
+         ORDER BY stale,reviewed DESC,m.id DESC LIMIT 51 OFFSET ?4",
+    )
+    .bind(scope as i64)
+    .bind(node)
+    .bind(phrase)
+    .bind(offset)
+    .fetch_all(&mut *db)
+    .await?;
+    let more = rows.len() > 50;
+    let mut entries = Vec::new();
+    for row in rows.into_iter().take(50) {
+        entries.push(entry(db, scope, row).await?);
+    }
+    Ok(Page {
+        revision,
+        entries,
+        more,
+    })
+}
+
 impl MemoryStore for Library {
     type Error = Error;
+
+    async fn inspect(
+        &self,
+        scope: Scope,
+        phrase: Option<&str>,
+        offset: u32,
+    ) -> Result<(Page, Persona), Error> {
+        let mut tx = self.0.begin().await?;
+        let notes = page(&mut tx, scope, None, phrase, offset).await?;
+        let style = persona(&mut tx).await?;
+        tx.commit().await?;
+        Ok((notes, style))
+    }
+
+    async fn set_persona(&self, revision: i64, style: Persona) -> Result<bool, Error> {
+        if !style.valid() {
+            return Err(invalid());
+        }
+        let mut tx = self.0.begin_with("BEGIN IMMEDIATE").await?;
+        if store::summary(&mut tx).await?.revision != revision {
+            tx.rollback().await?;
+            return Ok(false);
+        }
+        query("UPDATE coach_persona SET tone=?,prompt=? WHERE id=1 RETURNING id")
+            .bind(label(style.tone))
+            .bind(style.prompt)
+            .fetch_one(&mut *tx)
+            .await?;
+        query("UPDATE collection_state SET revision=revision+1 WHERE id=1")
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(true)
+    }
 
     async fn recall(
         &self,
@@ -29,35 +132,10 @@ impl MemoryStore for Library {
         source: Option<Source>,
         phrase: Option<&str>,
     ) -> Result<Page, Error> {
-        let phrase = match phrase {
-            None => None,
-            Some(s) if valid_text(s, 256) => Some(format!("\"{}\"", s.replace('"', "\"\""))),
-            _ => return Err(invalid()),
-        };
         let mut tx = self.0.begin().await?;
-        let revision = store::summary(&mut tx).await?.revision;
-        let node = resolve(&mut tx, source).await?;
-        let rows = query(
-            "SELECT m.*,n.record_id,r.game_id,
-                    (kind='pattern' AND reviewed < unixepoch('now','-90 days')) AS stale
-             FROM memories m LEFT JOIN nodes n ON m.node=n.id
-             LEFT JOIN records r ON r.id=n.record_id
-             WHERE scope=?1 AND (?2 IS NULL OR node=?2)
-             AND (?3 IS NULL OR m.id IN
-                 (SELECT rowid FROM memory_search WHERE memory_search MATCH ?3))
-             ORDER BY stale,reviewed DESC,m.id DESC LIMIT 50",
-        )
-        .bind(scope as i64)
-        .bind(node)
-        .bind(phrase)
-        .fetch_all(&mut *tx)
-        .await?;
-        let mut entries = Vec::new();
-        for row in rows {
-            entries.push(entry(&mut tx, scope, row).await?);
-        }
+        let notes = page(&mut tx, scope, source, phrase, 0).await?;
         tx.commit().await?;
-        Ok(Page { revision, entries })
+        Ok(notes)
     }
 
     async fn change(&self, revision: i64, change: Change) -> Result<Option<i64>, Error> {

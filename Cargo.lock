@@ -738,6 +738,7 @@ dependencies = [
  "game-library",
  "gtk",
  "llm",
+ "memory",
  "plugins",
  "proptest",
  "serde",

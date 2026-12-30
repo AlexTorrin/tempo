@@ -1,5 +1,26 @@
 # Quality gates
 
+## 06A.3 · Memory and style walkthrough
+
+Run `cargo test --locked -p adapters --test memory`,
+`cargo test --locked -p adapters --lib persona`,
+`cargo test --locked -p desktop memory_settings` and
+`pnpm exec vitest run apps/desktop/tests/memories.test.tsx`.
+
+1. Open a source position. In Settings open coach memory. Create a player
+   note linked to the position, find it by a literal phrase and inspect
+   the source IDs and review date. Try adding a chess note on a hypothesis
+   and check that the panel asks for a source instead.
+2. Export the note. Check the JSON in the displayed path contains one
+   record, its source and origin. Correct it, cancel forgetting once and
+   confirm on the second attempt. The earlier export still exists.
+   A stale delete requires a refresh. The Rust fixture checks a chain
+   of two dependent summaries and verifies the FTS index after removal.
+3. Preview each preset, enter a style preference and save it. Reopen
+   Settings and verify the preference. Reset to Socratic and reopen.
+   The fixtures also treat markup as plain text, reject an extra tool
+   property and check the isolated style field in the local model input.
+
 ## 06A.2 · Branching dialogue walkthrough
 
 After `source .local/env`, run

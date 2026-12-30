@@ -1,6 +1,8 @@
 import {
   commands,
   type CoachAction,
+  type MemoryAction,
+  type MemoryScope,
   type AppInfo,
   type EngineAction,
   type Source,
@@ -9,8 +11,9 @@ import {
   type LibraryAction,
 } from "./generated";
 
-export type { AppInfo, Source, LibraryAction };
+export type { AppInfo, Source, LibraryAction, MemoryAction, MemoryScope };
 export type {
+  MemoryReply,
   CoachReply,
   CoachAction,
   EngineResult,
@@ -110,5 +113,23 @@ export async function modelSettings(
   });
   if (reply.session !== session || reply.request !== request)
     throw new Error("Unmatched model reply");
+  return reply;
+}
+
+export async function memorySettings(
+  revision: string,
+  query: { scope: MemoryScope; phrase: string | null; offset: number },
+  action: MemoryAction,
+) {
+  const request = crypto.randomUUID();
+  const reply = await commands.memory_settings({
+    session,
+    request,
+    revision,
+    ...query,
+    action,
+  });
+  if (reply.session !== session || reply.request !== request)
+    throw new Error("Unmatched memory reply");
   return reply;
 }

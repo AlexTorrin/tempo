@@ -220,7 +220,7 @@ fn prepare(source: &Source) -> Result<Import<'_>, Notice> {
     })
 }
 
-pub fn write_export(directory: &Path, pgn: &str) -> io::Result<String> {
+pub fn write_export(directory: &Path, body: &str, extension: &str) -> io::Result<String> {
     fs::create_dir_all(directory)?;
     if directory.symlink_metadata()?.is_symlink() {
         return Err(io::ErrorKind::InvalidInput.into());
@@ -229,10 +229,10 @@ pub fn write_export(directory: &Path, pgn: &str) -> io::Result<String> {
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_err(io::Error::other)?
         .as_nanos();
-    let path = directory.join(format!("tempo-{stamp}.pgn"));
+    let path = directory.join(format!("tempo-{stamp}.{extension}"));
     let mut file = fs::File::create_new(&path)?;
     if let Err(e) = file
-        .write_all(pgn.as_bytes())
+        .write_all(body.as_bytes())
         .and_then(|()| file.sync_all())
     {
         drop(file);

@@ -1,6 +1,6 @@
 use adapters::Library;
 use game_library::{Format, Import, LibraryStore};
-use memory::{Change, MemoryStore, Note, Origin, Scope::*, Source};
+use memory::{Change, MemoryStore, Note, Origin, Persona, Scope::*, Source, Tone};
 use sqlx::{Connection, SqliteConnection, query, query_scalar};
 
 const ROOT: Source = Source {
@@ -197,4 +197,60 @@ async fn invalid_input_rolls_back_and_phrase_is_data() {
                 .is_empty()
         );
     }
+}
+
+#[tokio::test]
+async fn style_guard_and_restored_tone_survive_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = setup(&dir).await;
+    let (page, initial) = db.inspect(Profile, None, 0).await.unwrap();
+    assert_eq!(initial, Persona::default());
+    for prompt in ["  ".to_owned(), "я".repeat(513), "\0".into()] {
+        let invalid = Persona {
+            tone: Tone::Friendly,
+            prompt,
+        };
+        assert!(db.set_persona(page.revision, invalid).await.is_err());
+    }
+    let chosen = || Persona {
+        tone: Tone::Adaptive,
+        prompt: "Попроси сначала объяснить идею".into(),
+    };
+    assert!(db.set_persona(page.revision, chosen()).await.unwrap());
+    assert!(!db.set_persona(page.revision, initial).await.unwrap());
+    let name = db.backup().await.unwrap();
+    db.close().await;
+    let db = Library::open(dir.path()).await.unwrap();
+    let (page, current) = db.inspect(Profile, None, 0).await.unwrap();
+    assert_eq!(current, chosen());
+    assert!(
+        db.set_persona(page.revision, Persona::default())
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        db.inspect(Profile, None, 0).await.unwrap().1,
+        Persona::default()
+    );
+    assert!(db.restore(&name, page.revision + 1, 0).await.unwrap());
+    assert_eq!(db.inspect(Profile, None, 0).await.unwrap().1, chosen());
+}
+
+#[tokio::test]
+async fn every_matching_note_is_reachable_in_bounded_pages() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = setup(&dir).await;
+    for revision in 1..=51 {
+        db.change(revision, Change::Add(pattern()))
+            .await
+            .unwrap()
+            .unwrap();
+    }
+    let (first, _) = db.inspect(Profile, Some("вилки"), 0).await.unwrap();
+    assert!(first.more);
+    assert_eq!(first.entries.len(), 50);
+    let (last, _) = db.inspect(Profile, Some("вилки"), 50).await.unwrap();
+    assert!(!last.more);
+    assert_eq!(last.entries.len(), 1);
+    assert_eq!(last.entries[0].id, 1);
 }

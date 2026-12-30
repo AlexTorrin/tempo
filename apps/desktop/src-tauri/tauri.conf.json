@@ -28,7 +28,8 @@
             "allow-local-library",
             "allow-stockfish",
             "allow-model-settings",
-            "allow-coach"
+            "allow-coach",
+            "allow-memory-settings"
           ]
         }
       ],
