@@ -5,6 +5,8 @@ use engine::{CancellationToken, Error, Priority, Queue, Replay, Request, Run};
 
 #[derive(Debug)]
 pub struct Explanation {
+    /// Assessment and scores from the very same comparison as the facts.
+    pub review: Review,
     pub played: MoveFacts,
     /// Absent when the played move is already the first root choice.
     pub alternative: Option<MoveFacts>,
@@ -85,6 +87,7 @@ fn from_review(node_id: u64, root: &GameLine, result: Review) -> Result<Explanat
         .then(|| facts(node_id, root, &result.root, 0))
         .transpose()?;
     Ok(Explanation {
+        review: result,
         played,
         alternative,
     })

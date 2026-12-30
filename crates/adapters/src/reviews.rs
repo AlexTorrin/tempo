@@ -11,7 +11,7 @@ pub struct Ply {
     pub uci: String,
     pub white: bool,
     pub review: Option<Review>,
-    checkpoint: Option<i64>,
+    pub checkpoint: Option<i64>,
 }
 
 #[derive(Debug)]
@@ -28,6 +28,7 @@ struct Edge {
     before_node: i64,
     after_node: i64,
     uci: String,
+    san: String,
     fen: String,
     checkpoint: Option<i64>,
     budget: Option<i64>,
@@ -40,6 +41,27 @@ fn storage(_: sqlx::Error) -> Error {
     Error::Storage
 }
 
+async fn runs(db: &mut SqliteConnection, edge: &Edge) -> Result<Replay, Error> {
+    let mut rows = vec![];
+    for id in [edge.root_run, edge.constrained_run, edge.resulting_run]
+        .into_iter()
+        .flatten()
+    {
+        rows.push(crate::cache::checked_row(db, id).await?);
+    }
+    Replay::new(rows)
+}
+
+fn verify(edge: &Edge, result: &Review) -> Result<(), Error> {
+    if Some(result.root.id) != edge.root_run
+        || result.constrained.as_ref().map(|r| r.id) != edge.constrained_run
+        || result.resulting.as_ref().map(|r| r.id) != edge.resulting_run
+    {
+        return Err(Error::Storage);
+    }
+    Ok(())
+}
+
 async fn load(
     db: &mut SqliteConnection,
     edge: &Edge,
@@ -48,54 +70,111 @@ async fn load(
     let Some(budget) = edge.budget else {
         return Ok(None);
     };
-    let mut rows = vec![];
-    for id in [edge.root_run, edge.constrained_run, edge.resulting_run]
-        .into_iter()
-        .flatten()
-    {
-        rows.push(crate::cache::checked_row(db, id).await?);
-    }
-    let result =
-        analysis::replay(line.clone(), budget as u64, &edge.uci, Replay::new(rows)?).await?;
-    if result.constrained.as_ref().map(|r| r.id) != edge.constrained_run
-        || result.resulting.as_ref().map(|r| r.id) != edge.resulting_run
-    {
-        return Err(Error::Storage);
-    }
+    let result = analysis::replay(
+        line.clone(),
+        budget as u64,
+        &edge.uci,
+        runs(db, edge).await?,
+    )
+    .await?;
+    verify(edge, &result)?;
     Ok(Some(result))
 }
 
-impl Library {
-    pub async fn review_report(&self, record: i64) -> Result<Report, Error> {
-        let mut tx = self.0.begin().await.map_err(storage)?;
-        let (root, generation): (String, i64) = query_as(
-            "SELECT p.fen,g.generation FROM nodes n JOIN positions p ON p.id=n.position_id
+async fn mainline(
+    db: &mut SqliteConnection,
+    record: i64,
+) -> Result<(PositionSnapshot, i64, Vec<Edge>), Error> {
+    let (root, generation): (String, i64) = query_as(
+        "SELECT p.fen,g.generation FROM nodes n JOIN positions p ON p.id=n.position_id
              CROSS JOIN review_generation g WHERE n.record_id=? AND n.parent IS NULL",
-        )
-        .bind(record)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(storage)?;
-        let root = PositionSnapshot::from_fen(&root).map_err(|_| Error::Storage)?;
-        let edges: Vec<Edge> = query_as(
-            "WITH RECURSIVE path(id) AS (
-                SELECT id FROM nodes WHERE record_id=? AND parent IS NULL
-                UNION ALL SELECT n.id FROM path JOIN nodes n ON n.parent=path.id
-                WHERE n.record_id=? AND n.branch=0 AND n.ply<=10000
+    )
+    .bind(record)
+    .fetch_one(&mut *db)
+    .await
+    .map_err(storage)?;
+    let root = PositionSnapshot::from_fen(&root).map_err(|_| Error::Storage)?;
+    let edges: Vec<Edge> = query_as(
+        "WITH RECURSIVE path(id,depth) AS (
+                SELECT id,0 FROM nodes WHERE record_id=? AND parent IS NULL
+                UNION ALL SELECT n.id,path.depth+1 FROM path JOIN nodes n ON n.parent=path.id
+                WHERE n.record_id=? AND n.branch=0 AND path.depth<10000
              )
-             SELECT n.parent before_node,n.id after_node,n.uci,p.fen,
+             SELECT n.parent before_node,n.id after_node,n.uci,n.san,p.fen,
                     r.id checkpoint,r.budget,r.root_run,r.constrained_run,r.resulting_run
              FROM path JOIN nodes n ON n.id=path.id JOIN positions p ON p.id=n.position_id
              LEFT JOIN move_reviews r ON r.id=(
                 SELECT max(id) FROM move_reviews WHERE after_node=n.id AND classifier=?)
-             WHERE n.parent IS NOT NULL ORDER BY n.ply",
+             WHERE n.parent IS NOT NULL ORDER BY path.depth",
+    )
+    .bind(record)
+    .bind(record)
+    .bind(CLASSIFIER)
+    .fetch_all(db)
+    .await
+    .map_err(storage)?;
+    Ok((root, generation, edges))
+}
+
+fn advance(line: &mut GameLine, edge: &Edge) -> Result<(), Error> {
+    let played = line.play_uci(&edge.uci).map_err(|_| Error::Storage)?;
+    if played.san != edge.san || line.current().fen() != edge.fen {
+        return Err(Error::Storage);
+    }
+    Ok(())
+}
+
+impl Library {
+    /// Compare a reviewed source ply without navigating the open board.
+    pub async fn position_diff(
+        &self,
+        revision: i64,
+        record: i64,
+        after: i64,
+        checkpoint: i64,
+    ) -> Result<analysis::Explanation, Error> {
+        let mut tx = self.0.begin().await.map_err(storage)?;
+        let current: bool = query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM workspace WHERE id=1 AND revision=? AND record_id=?)",
         )
+        .bind(revision)
         .bind(record)
-        .bind(record)
-        .bind(CLASSIFIER)
-        .fetch_all(&mut *tx)
+        .fetch_one(&mut *tx)
         .await
         .map_err(storage)?;
+        if !current {
+            return Err(Error::Busy);
+        }
+        let (root, _, edges) = mainline(&mut tx, record).await?;
+        let index = edges
+            .iter()
+            .position(|edge| edge.after_node == after)
+            .ok_or(Error::Candidates)?;
+        let edge = &edges[index];
+        if edge.checkpoint != Some(checkpoint) {
+            return Err(Error::Busy);
+        }
+        let mut line = GameLine::new(root);
+        for previous in &edges[..index] {
+            advance(&mut line, previous)?;
+        }
+        let result = analysis::explain_replay(
+            edge.before_node.try_into().map_err(|_| Error::Storage)?,
+            &line,
+            edge.budget.ok_or(Error::Storage)? as u64,
+            &edge.uci,
+            runs(&mut tx, edge).await?,
+        )
+        .await?;
+        verify(edge, &result.review)?;
+        advance(&mut line, edge)?;
+        tx.commit().await.map_err(storage)?;
+        Ok(result)
+    }
+
+    pub async fn review_report(&self, record: i64) -> Result<Report, Error> {
+        let mut tx = self.0.begin().await.map_err(storage)?;
+        let (root, generation, edges) = mainline(&mut tx, record).await?;
         let mut report = Report {
             plies: vec![],
             white: Coverage::default(),
@@ -107,10 +186,7 @@ impl Library {
         for edge in edges {
             let white = line.current().white_to_move();
             let review = load(&mut tx, &edge, &line).await?;
-            line.play_uci(&edge.uci).map_err(|_| Error::Storage)?;
-            if line.current().fen() != edge.fen {
-                return Err(Error::Storage);
-            }
+            advance(&mut line, &edge)?;
             let side = if white {
                 &mut report.white
             } else {

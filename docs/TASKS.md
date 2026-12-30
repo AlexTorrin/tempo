@@ -107,6 +107,12 @@ Planned verification slices (parent acceptance remains unchanged):
 ## 05B · Position Diff
 Render localized comparison cards with evidence highlights and optional second board. Explain played vs best continuation. Unsupported statements trigger fallback. Restore main cursor.
 
+Planned verification slices (parent acceptance remains unchanged):
+
+1. Resolve a selected source review checkpoint to a read-only Position Diff in adapters. Replay the exact history and engine evidence after restart, preserve a separate hypothesis cursor and reject obsolete or corrupt references.
+2. Expose generated desktop IPC and localized played and engine cards with linked facts, grades, continuation and evidence-only fallback. Exercise unsupported statements, stale responses and recovery.
+3. Highlight evidence on hover, focus and pin, add an optional isolated comparison board and verify dismissal, navigation and cursor restoration on desktop.
+
 ## 06A · Persistent coach
 Implement four memory scopes, session branches, FTS5, persona editor and reset. Restore selected game, move and conversation. Forget a derived claim with dependent summaries.
 

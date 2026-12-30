@@ -16,6 +16,17 @@ Follow LINUX.md once online. The pnpm install policy allows esbuild and leaves L
 
 ## Required regressions
 
+### 05B.1 saved Position Diff
+
+Run `cargo test --locked -p adapters --test review position_diff -- --nocapture`.
+The temporary profile imports `1.e4 (1.d4) c5`, tries `c4`, reviews the
+mainline, removes the scripted engine and reopens SQLite. Check the printed
+Black comparison (`c5` vs `e5`, 1,000 basis points of expectation loss)
+and unchanged hypothesis 1 at revision 2. Neither one-ply line supports a
+material claim. A separate FEN fixture replays both complete lines below.
+The negative test rejects a different source, side branch, stale revision,
+superseded review, damaged SAN and corrupt run checksum. See ADR 0038.
+
 ### 05A.3 tactical witnesses
 
 Run `cargo test --locked -p chess-knowledge -p analysis` for candidate

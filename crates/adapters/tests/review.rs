@@ -3,7 +3,7 @@
 use analysis::{Assessment, Grade, Pass, WhiteSample, review};
 use chess_core::{GameLine, PositionSnapshot};
 use engine::{CancellationToken, Error, Installation, Priority, Queue, Request, Score};
-use game_library::{Format, Import, LibraryStore};
+use game_library::{BoardAction, Format, Import, LibraryStore, NodeRef, WorkspaceStore};
 use std::{fs, os::unix::fs::PermissionsExt};
 
 const ENGINE: &str = r#"#!/bin/sh
@@ -278,6 +278,145 @@ async fn pass(
         &CancellationToken::new(),
     )
     .await
+}
+
+async fn trial(db: &adapters::Library) -> game_library::BoardView {
+    let open = BoardAction::Open {
+        game: 1,
+        record: None,
+    };
+    db.workspace(Some((0, open))).await.unwrap();
+    let board = db
+        .workspace(Some((1, BoardAction::Play("c2c4".into()))))
+        .await
+        .unwrap()
+        .view
+        .unwrap();
+    assert!(matches!(board.node, NodeRef::Hypothesis(_)));
+    board
+}
+
+#[tokio::test]
+async fn position_diff_reopens_black_comparison_without_moving_trial() {
+    let dir = tempfile::tempdir().unwrap();
+    let (db, queue) = fixture(dir.path(), "1.e4 {ignore me} (1.d4) c5 *", ENGINE).await;
+    let board = trial(&db).await;
+    pass(&db, &queue, Pass::Quick, 100).await.unwrap();
+    let report = db.review_report(1).await.unwrap();
+    let ply = &report.plies[1];
+    let checkpoint = ply.checkpoint.unwrap();
+    drop(queue);
+    db.close().await;
+    fs::remove_file(dir.path().join("engine")).unwrap();
+    let db = adapters::Library::open(dir.path()).await.unwrap();
+    let diff = db
+        .position_diff(board.revision, board.record, ply.after, checkpoint)
+        .await
+        .unwrap();
+    let other = diff.alternative.unwrap();
+    assert_eq!(diff.played.board.played.san, "c5");
+    assert_eq!(other.board.played.san, "e5");
+    assert!(diff.played.witness.is_none() && other.witness.is_none());
+    assert_eq!(
+        diff.review.assessment,
+        Assessment::Verified {
+            grade: Grade::Inaccuracy,
+            loss_bp: 1000
+        }
+    );
+    assert_eq!(diff.played.run_id, diff.review.constrained.unwrap().id);
+    assert_eq!(other.run_id, diff.review.root.id);
+    for facts in [&diff.played, &other] {
+        assert_eq!(facts.board.changes[0].id.node_id, ply.before as u64);
+    }
+    let current = db.workspace(None).await.unwrap().view.unwrap();
+    assert_eq!(current.position.fen, board.position.fen);
+    assert_eq!(
+        (current.revision, current.node),
+        (board.revision, board.node)
+    );
+    println!(
+        "Black c5 vs e5, {:?}; cursor {:?} revision {}",
+        diff.review.assessment, current.node, current.revision
+    );
+}
+
+#[tokio::test]
+async fn position_diff_retains_searched_replies_from_a_fen_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let raw = "[SetUp \"1\"]\n[FEN \"7k/8/2r1r3/8/8/1N6/8/K7 w - - 0 1\"]\n\n1.Nd4 *";
+    let (db, queue) = fixture(dir.path(), raw, ENGINE).await;
+    db.workspace(Some((
+        0,
+        BoardAction::Open {
+            game: 1,
+            record: None,
+        },
+    )))
+    .await
+    .unwrap();
+    pass(&db, &queue, Pass::Quick, 100).await.unwrap();
+    let report = db.review_report(1).await.unwrap();
+    let ply = &report.plies[0];
+    let diff = db
+        .position_diff(1, 1, ply.after, ply.checkpoint.unwrap())
+        .await
+        .unwrap();
+    let played = diff.played.witness.unwrap();
+    let other = diff.alternative.unwrap().witness.unwrap();
+    assert_eq!(played.line[1].san, "Re1+");
+    assert_eq!(played.mover_material_delta, 0);
+    assert_eq!(other.line[2].san, "Nxc6");
+    assert_eq!(other.mover_material_delta, 5);
+}
+
+#[tokio::test]
+async fn position_diff_rejects_stale_foreign_and_corrupt_evidence() {
+    let dir = tempfile::tempdir().unwrap();
+    let (db, queue) = fixture(dir.path(), "1.e4 (1.d4) c5 *", ENGINE).await;
+    let board = trial(&db).await;
+    pass(&db, &queue, Pass::Quick, 100).await.unwrap();
+    let report = db.review_report(1).await.unwrap();
+    let ply = &report.plies[1];
+    let old = ply.checkpoint.unwrap();
+    let read = |rev, source, node, id| db.position_diff(rev, source, node, id);
+    assert_eq!(read(1, 1, ply.after, old).await.unwrap_err(), Error::Busy);
+    assert_eq!(read(2, 2, ply.after, old).await.unwrap_err(), Error::Busy);
+    let branch: i64 = sqlx::query_scalar("SELECT id FROM nodes WHERE uci='d2d4'")
+        .fetch_one(&mut connection(dir.path()).await)
+        .await
+        .unwrap();
+    assert_eq!(
+        read(2, 1, branch, old).await.unwrap_err(),
+        Error::Candidates
+    );
+    pass(&db, &queue, Pass::Refresh { node: ply.after }, 200)
+        .await
+        .unwrap();
+    assert_eq!(read(2, 1, ply.after, old).await.unwrap_err(), Error::Busy);
+    let latest = db.review_report(1).await.unwrap().plies[1]
+        .checkpoint
+        .unwrap();
+    let mut conn = connection(dir.path()).await;
+    for sql in [
+        "UPDATE nodes SET san='d4' WHERE uci='e2e4'",
+        "UPDATE engine_runs SET checksum=zeroblob(32)",
+    ] {
+        sqlx::query(sql).execute(&mut conn).await.unwrap();
+        assert_eq!(
+            read(2, 1, ply.after, latest).await.unwrap_err(),
+            Error::Storage
+        );
+        sqlx::query("UPDATE nodes SET san='e4' WHERE uci='e2e4'")
+            .execute(&mut conn)
+            .await
+            .unwrap();
+    }
+    let current = db.workspace(None).await.unwrap().view.unwrap();
+    assert_eq!(
+        (current.revision, current.node),
+        (board.revision, board.node)
+    );
 }
 
 #[tokio::test]
