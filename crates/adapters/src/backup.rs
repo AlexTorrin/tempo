@@ -217,6 +217,7 @@ async fn replace(db: &mut Db, expected: i64, board: i64) -> Result<(), Error> {
     // Keep the live schema. Only a full restore may replace immutable imports.
     sqlx::raw_sql(
         "UPDATE main.review_generation SET generation=generation+1;
+         DELETE FROM main.lesson_waits;
          DELETE FROM main.move_reviews;
          DELETE FROM main.quick_jobs;
          DELETE FROM main.engine_runs;
@@ -263,6 +264,7 @@ BEGIN SELECT RAISE(ABORT, 'immutable import'); END;
          INSERT INTO main.review_nodes SELECT * FROM snapshot.review_nodes;
          INSERT INTO main.dialogue_turns SELECT * FROM snapshot.dialogue_turns ORDER BY id;
          INSERT INTO main.dialogue_sessions SELECT * FROM snapshot.dialogue_sessions ORDER BY id;
+         INSERT INTO main.lesson_waits SELECT * FROM snapshot.lesson_waits;
          INSERT INTO main.memberships SELECT * FROM snapshot.memberships;
          INSERT INTO main.workspace SELECT * FROM snapshot.workspace;",
     )

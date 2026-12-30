@@ -17,6 +17,7 @@ mod providers;
 pub use providers::{CancellationToken, Providers, Refresh, RefreshError};
 mod quick;
 mod reviews;
+pub use reviews::durable::{LessonHint, Wait};
 pub use reviews::{Lesson, LessonFeedback, Ply, Report};
 mod store;
 mod tools;
@@ -86,7 +87,7 @@ mod tests {
             .fetch_one(&library.0)
             .await
             .unwrap();
-        assert_eq!(version, 13);
+        assert_eq!(version, 14);
         sqlx::query("UPDATE _sqlx_migrations SET checksum=x'00' WHERE version=1")
             .execute(&library.0)
             .await

@@ -4,6 +4,7 @@ use analysis::{Assessment, Grade, Pass, WhiteSample, review};
 use chess_core::{GameLine, PositionSnapshot};
 use engine::{CancellationToken, Error, Installation, Priority, Queue, Request, Score};
 use game_library::{BoardAction, Format, Import, LibraryStore, NodeRef, WorkspaceStore};
+use memory::dialogue::{Action, Exchange, SessionStore};
 use std::{fs, os::unix::fs::PermissionsExt};
 
 const ENGINE: &str = r#"#!/bin/sh
@@ -302,6 +303,196 @@ async fn trial(db: &adapters::Library) -> game_library::BoardView {
     board
 }
 
+async fn question<'a>(db: &'a adapters::Library, queue: &Queue) -> adapters::Wait<'a> {
+    let board = trial(db).await;
+    pass(db, queue, Pass::Quick, 100).await.unwrap();
+    let start = Action::Start(Exchange {
+        player: "Why?".into(),
+        coach: "Try a move.".into(),
+    });
+    let session = db
+        .dialogue(db.sessions().await.unwrap().revisions, start)
+        .await
+        .unwrap()
+        .unwrap();
+    let ply = &db.review_report(1).await.unwrap().plies[1];
+    db.lesson(board.revision, 1, ply.after, ply.checkpoint.unwrap())
+        .await
+        .unwrap()
+        .start_wait(session.branch.id, session.revisions.library)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn lesson_wait_survives_restart_duplicate_and_offline_restore() {
+    use adapters::{LessonHint, Library};
+    let dir = tempfile::tempdir().unwrap();
+    let (db, queue) = fixture(dir.path(), "1.e4 c5 1-0", ENGINE).await;
+    let mut wait = question(&db, &queue).await;
+    let original = db.workspace(None).await.unwrap().view.unwrap();
+    let id = wait.id();
+    assert_eq!(wait.hint(), LessonHint::Hidden);
+    let mut stale = db.resume_wait(1, original.revision).await.unwrap().unwrap();
+    assert_eq!(wait.reveal().await.unwrap(), LessonHint::Origin("e7"));
+    assert!(matches!(stale.reveal().await, Err(Error::Busy)));
+    drop(queue);
+    db.close().await;
+    let db = Library::open(dir.path()).await.unwrap();
+    let queue = pinned(&db, dir.path().join("engine")).await;
+    let mut wait = db.resume_wait(1, original.revision).await.unwrap().unwrap();
+    assert_eq!(wait.id(), id);
+    assert_eq!(wait.hint(), LessonHint::Origin("e7"));
+    assert_eq!(wait.reveal().await.unwrap(), LessonHint::Move("e7e5"));
+    assert!(wait.reveal().await.is_err());
+    let token = CancellationToken::new();
+    let stopped = CancellationToken::new();
+    stopped.cancel();
+    assert!(matches!(
+        wait.submit(7, "e7e6", &queue, &stopped).await,
+        Err(Error::Cancelled)
+    ));
+    for bad in ["e7e4", "f7f6"] {
+        assert!(wait.submit(7, bad, &queue, &token).await.is_err());
+    }
+    assert!(wait.feedback().await.unwrap().is_none());
+    let before = db.summary().await.unwrap().revision;
+    let submit = || wait.submit(7, "e7e6", &queue, &token);
+    let (a, b) = tokio::join!(submit(), submit());
+    assert_eq!(
+        a.unwrap().attempt.review.root.id,
+        b.unwrap().attempt.review.root.id
+    );
+    fs::remove_file(dir.path().join("engine")).unwrap();
+    assert!(submit().await.is_ok());
+    assert!(wait.submit(7, "c7c5", &queue, &token).await.is_err());
+    assert!(wait.submit(8, "e7e6", &queue, &token).await.is_err());
+    assert!(wait.reveal().await.is_err());
+    assert_eq!(db.summary().await.unwrap().revision, before + 1);
+    let backup = db.backup().await.unwrap();
+    wait.exit().await.unwrap();
+    assert!(
+        db.resume_wait(1, original.revision)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let rev = db.summary().await.unwrap().revision;
+    assert!(db.restore(&backup, rev, original.revision).await.unwrap());
+    assert!(matches!(wait.feedback().await, Err(Error::Busy)));
+    let board = db.workspace(None).await.unwrap().view.unwrap();
+    let restored = db.resume_wait(1, board.revision).await.unwrap().unwrap();
+    assert_eq!(restored.id(), id);
+    assert_eq!(restored.hint(), LessonHint::Move("e7e5"));
+    let result = restored.feedback().await.unwrap().unwrap();
+    assert_eq!(result.source.played.board.played.san, "c5");
+    assert!(result.source.played.witness.is_none());
+    assert_eq!(
+        result.attempt.review.assessment.lesson_accepted(),
+        Some(true)
+    );
+    assert_eq!(result.attempt.played.witness.unwrap().line[1].san, "d4");
+    restored.exit().await.unwrap();
+    let current = db.workspace(None).await.unwrap().view.unwrap();
+    assert_eq!(current.revision, board.revision);
+    assert_eq!(
+        (current.node, current.black, current.position.fen),
+        (original.node, original.black, original.position.fen)
+    );
+    println!("Restored wait {id}: e7 then e7e5, one e6 d4 answer, original c4");
+}
+
+#[tokio::test]
+async fn lesson_fork_is_independent_and_corrupt_attempt_is_withheld() {
+    let dir = tempfile::tempdir().unwrap();
+    let (db, queue) = fixture(dir.path(), "1.e4 c5 1-0", ENGINE).await;
+    let mut wait = question(&db, &queue).await;
+    wait.reveal().await.unwrap();
+    let fork = db
+        .dialogue(
+            db.sessions().await.unwrap().revisions,
+            Action::Fork { branch: 1, turn: 1 },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        db.resume_wait(fork.branch.id, fork.board.revision)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(wait.exit().await.is_err());
+    let ply = &db.review_report(1).await.unwrap().plies[1];
+    let open = || db.lesson(fork.board.revision, 1, ply.after, ply.checkpoint.unwrap());
+    assert!(
+        open()
+            .await
+            .unwrap()
+            .start_wait(999, fork.revisions.library)
+            .await
+            .is_err()
+    );
+    let other = open()
+        .await
+        .unwrap()
+        .start_wait(fork.branch.id, fork.revisions.library)
+        .await
+        .unwrap();
+    assert_eq!(other.hint(), adapters::LessonHint::Hidden);
+    assert_ne!(other.id(), wait.id());
+    let token = CancellationToken::new();
+    other.submit(7, "e7e6", &queue, &token).await.unwrap();
+    sqlx::query("UPDATE lesson_waits SET uci='c7c5' WHERE id=?")
+        .bind(other.id())
+        .execute(&mut connection(dir.path()).await)
+        .await
+        .unwrap();
+    assert!(other.feedback().await.is_err());
+    let flipped = db
+        .workspace(Some((fork.board.revision, BoardAction::Flip)))
+        .await
+        .unwrap()
+        .view
+        .unwrap();
+    assert!(db.resume_wait(1, flipped.revision).await.is_err());
+    let resumed = db
+        .dialogue(db.sessions().await.unwrap().revisions, Action::Resume(1))
+        .await
+        .unwrap()
+        .unwrap();
+    let first = db
+        .resume_wait(1, resumed.board.revision)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(first.id(), wait.id());
+    assert_eq!(first.hint(), adapters::LessonHint::Origin("e7"));
+    assert!(first.feedback().await.unwrap().is_none());
+    assert_eq!(resumed.board.node, fork.board.node);
+    assert_eq!(resumed.board.black, fork.board.black);
+    db.dialogue(
+        db.sessions().await.unwrap().revisions,
+        Action::Append {
+            branch: 1,
+            exchange: Exchange {
+                player: "Next?".into(),
+                coach: "Continue.".into(),
+            },
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(
+        db.resume_wait(1, resumed.board.revision)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(matches!(first.feedback().await, Err(Error::Busy)));
+}
+
 #[tokio::test]
 async fn lesson_accepts_another_black_line_without_touching_the_trial() {
     let dir = tempfile::tempdir().unwrap();
@@ -361,16 +552,48 @@ async fn lesson_accepts_another_black_line_without_touching_the_trial() {
     );
 }
 
-#[tokio::test]
-async fn lesson_rejects_replaced_checkpoint_and_stale_workspace() {
-    use tokio::time::{Duration, sleep, timeout};
-    let dir = tempfile::tempdir().unwrap();
-    let script = ENGINE.replace(
+fn paused_engine() -> String {
+    ENGINE.replace(
         "best=e7e6;;",
         r#"touch "$0.waiting"
         while [ ! -e "$0.release" ]; do sleep 0.01; done
         best=e7e6;;"#,
-    );
+    )
+}
+
+#[tokio::test]
+async fn lesson_exit_during_search_discards_the_late_attempt() {
+    use tokio::time::{Duration, sleep, timeout};
+    let dir = tempfile::tempdir().unwrap();
+    let (db, queue) = fixture(dir.path(), "1.e4 c5 *", &paused_engine()).await;
+    let wait = question(&db, &queue).await;
+    let token = CancellationToken::new();
+    let exit = async {
+        while !dir.path().join("engine.waiting").exists() {
+            sleep(Duration::from_millis(5)).await;
+        }
+        wait.exit().await.unwrap();
+        fs::write(dir.path().join("engine.release"), "").unwrap();
+    };
+    let (late, ()) = timeout(Duration::from_secs(5), async {
+        tokio::join!(wait.submit(1, "e7e6", &queue, &token), exit)
+    })
+    .await
+    .unwrap();
+    assert!(matches!(late, Err(Error::Busy)));
+    let submitted: i64 = sqlx::query_scalar("SELECT count(request) FROM lesson_waits")
+        .fetch_one(&mut connection(dir.path()).await)
+        .await
+        .unwrap();
+    assert_eq!(submitted, 0);
+    assert_eq!(db.workspace(None).await.unwrap().view.unwrap().revision, 2);
+}
+
+#[tokio::test]
+async fn lesson_rejects_replaced_checkpoint_and_stale_workspace() {
+    use tokio::time::{Duration, sleep, timeout};
+    let dir = tempfile::tempdir().unwrap();
+    let script = paused_engine();
     let (db, queue) = fixture(dir.path(), "1.e4 c5 *", &script).await;
     let board = trial(&db).await;
     pass(&db, &queue, Pass::Quick, 100).await.unwrap();

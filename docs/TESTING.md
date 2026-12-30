@@ -1,5 +1,15 @@
 # Quality gates
 
+## 06B.2 · Durable lesson waits
+
+Run `cargo test --locked -p adapters --test review lesson -- --nocapture`.
+Start the scripted Black decision from a c4 hypothesis. Reveal e7, reopen
+SQLite, reveal e7e5 and submit e7e6 twice concurrently. Expect one library
+revision increment. Remove the executable, retry, back up, exit and restore.
+Check the e6 d4 reply, original c5 without a witness and unchanged c4 cursor.
+Fork at the shared turn and check independent hints. Reject corrupt evidence,
+conflicting submissions, stale handles and a search finishing after exit.
+
 ## 06B.1 · Lesson decision
 
 Run `cargo test --locked -p analysis lesson` and

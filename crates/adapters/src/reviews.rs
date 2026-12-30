@@ -1,3 +1,4 @@
+pub(crate) mod durable;
 use crate::{Library, cache::checksum};
 use analysis::{CLASSIFIER, Coverage, Pass, Review};
 use chess_core::{GameLine, PositionSnapshot};
@@ -42,11 +43,16 @@ fn storage(_: sqlx::Error) -> Error {
 }
 
 async fn runs(db: &mut SqliteConnection, edge: &Edge) -> Result<Replay, Error> {
+    replay_runs(
+        db,
+        [edge.root_run, edge.constrained_run, edge.resulting_run],
+    )
+    .await
+}
+
+async fn replay_runs(db: &mut SqliteConnection, ids: [Option<i64>; 3]) -> Result<Replay, Error> {
     let mut rows = vec![];
-    for id in [edge.root_run, edge.constrained_run, edge.resulting_run]
-        .into_iter()
-        .flatten()
-    {
+    for id in ids.into_iter().flatten() {
         rows.push(crate::cache::checked_row(db, id).await?);
     }
     Replay::new(rows)
