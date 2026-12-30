@@ -1,7 +1,16 @@
 import { useState, useSyncExternalStore } from "react";
-import { Library, Settings2, Moon, Sun, ChessKnight } from "lucide-react";
+import { flushSync } from "react-dom";
+import {
+  Library,
+  Settings2,
+  Moon,
+  Sun,
+  ChessKnight,
+  ChartLine,
+  MessagesSquare,
+} from "lucide-react";
 import { Group, Panel, Separator } from "react-resizable-panels";
-import { text } from "../shared/i18n";
+import { coach, text } from "../shared/i18n";
 import { Settings } from "../pages/settings";
 import { Games, useLibrary } from "../pages/games";
 
@@ -14,7 +23,20 @@ function subscribe(update: () => void) {
 export function App() {
   const library = useLibrary();
   const compact = useSyncExternalStore(subscribe, () => narrow.matches);
-  const [settings, setSettings] = useState(false);
+  const [mode, setMode] = useState("games");
+  const settings = mode === "settings";
+  const opened = library.reply?.board?.view && !library.coach.lesson;
+  const modes = [
+    ["games", text.games, Library],
+    ...(opened
+      ? [
+          ["analysis", text.analysis, ChartLine] as const,
+          ["coach", coach.title, MessagesSquare] as const,
+        ]
+      : []),
+    ["settings", text.settings, Settings2],
+  ] as const;
+  const current = modes.find(([id]) => id === mode) ?? modes[0];
   const [dark, setDark] = useState(
     () => window.matchMedia("(prefers-color-scheme: dark)").matches,
   );
@@ -24,26 +46,29 @@ export function App() {
         <ChessKnight aria-hidden />
         Tempo
       </strong>
-      <button
-        aria-current={!settings ? "page" : undefined}
-        onClick={() => setSettings(false)}
-      >
-        <Library aria-hidden />
-        {text.games}
-      </button>
-      <button
-        aria-current={settings ? "page" : undefined}
-        onClick={() => setSettings(true)}
-      >
-        <Settings2 aria-hidden />
-        {text.settings}
-      </button>
+      {modes.map(([id, label, Icon]) => (
+        <button
+          key={id}
+          aria-current={current[0] === id ? "page" : undefined}
+          onClick={() => {
+            flushSync(() => setMode(id));
+            const target = document.getElementById(`mode-${id}`);
+            target?.focus({ preventScroll: true });
+            target?.scrollIntoView?.({
+              block: id === "coach" ? "nearest" : "start",
+            });
+          }}
+        >
+          <Icon aria-hidden />
+          {label}
+        </button>
+      ))}
     </nav>
   );
   const content = (
     <main>
       <header>
-        <h1>{settings ? text.settings : text.games}</h1>
+        <h1>{current[1]}</h1>
         <button
           aria-label={dark ? text.light : text.dark}
           onClick={() => setDark(!dark)}
@@ -51,7 +76,11 @@ export function App() {
           {dark ? <Sun aria-hidden /> : <Moon aria-hidden />}
         </button>
       </header>
-      {settings ? <Settings library={library} /> : <Games library={library} />}
+      {settings ? (
+        <Settings library={library} />
+      ) : (
+        <Games library={library} analysis={mode === "analysis"} />
+      )}
     </main>
   );
   return (

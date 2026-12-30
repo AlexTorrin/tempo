@@ -18,6 +18,21 @@ const notices = {
   Failed: text.engineFailed,
 };
 
+export function Evaluation({ result }: { result: EngineResult | null }) {
+  const run =
+    result && typeof result === "object" && "Complete" in result
+      ? result.Complete
+      : null;
+  const score = run?.lines[0]?.score;
+  return (
+    <output className="evaluation" aria-label={text.evaluation}>
+      {run && score
+        ? `${run.white ? text.whiteScore : text.blackScore} · ${"Mate" in score ? `${text.mate} ${score.Mate}` : `${score.Cp} ${text.cp}`} · #${run.id}`
+        : text.noEvaluation}
+    </output>
+  );
+}
+
 function Evidence({ result }: { result: EngineResult }) {
   if (typeof result === "string")
     return (
@@ -64,22 +79,20 @@ function cancel(revision: string, target: string) {
 }
 
 interface Props {
+  result: EngineResult | null;
+  setResult: (result: EngineResult | null) => void;
   guide: (node: string, checkpoint: string) => void;
   guided: boolean;
   jump: (node: string) => void;
   revision: string;
   disabled: boolean;
 }
-export function Analysis({ revision, disabled, jump, guide, guided }: Props) {
+export function Analysis(props: Props) {
   const [selection, setSelection] = useState("");
   return (
     <Panel
-      key={revision}
-      guide={guide}
-      guided={guided}
-      jump={jump}
-      revision={revision}
-      disabled={disabled}
+      key={props.revision}
+      {...props}
       selection={selection}
       select={setSelection}
     />
@@ -87,6 +100,8 @@ export function Analysis({ revision, disabled, jump, guide, guided }: Props) {
 }
 
 function Panel({
+  result,
+  setResult,
   guide,
   guided,
   jump,
@@ -95,7 +110,6 @@ function Panel({
   selection,
   select,
 }: Props & { selection: string; select: (id: string) => void }) {
-  const [result, setResult] = useState<EngineResult | null>(null);
   const [pending, setPending] = useState<"search" | "other" | null>(null);
   const [report, setReport] = useState<MoveReport | null>(null);
   const [reviewing, setReviewing] = useState(false);

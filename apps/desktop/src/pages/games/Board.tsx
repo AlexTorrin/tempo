@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Chessboard } from "../../features/board";
-import { Analysis } from "./Analysis";
+import { Group, Panel, Separator } from "react-resizable-panels";
+import { Analysis, Evaluation } from "./Analysis";
 import { Moves } from "./Moves";
 import { Replay } from "./Replay";
 import { Playback, type useCoach } from "./Coach";
@@ -8,10 +9,13 @@ import type {
   WorkspaceAction,
   WorkspaceReply,
   WorkspaceView,
+  EngineResult,
 } from "../../shared/ipc";
 import { coach as t, text } from "../../shared/i18n";
 
 interface Model {
+  analysis?: boolean;
+  coachPanel?: React.ReactNode;
   coach: ReturnType<typeof useCoach>;
   state: WorkspaceReply;
   pending: boolean;
@@ -27,16 +31,55 @@ const notices = {
   Limit: text.boardLimit,
 };
 
-function Navigation({ view, act }: { view: WorkspaceView; act: Model["act"] }) {
+function Rail({
+  top,
+  children,
+  view,
+  guided,
+  disabled,
+  act,
+}: {
+  top: React.ReactNode;
+  children: React.ReactNode;
+  view: WorkspaceView;
+  guided: boolean;
+  disabled: boolean;
+  act: Model["act"];
+}) {
+  const [size] = useState(() => {
+    const saved = Number(localStorage.getItem("movesHeightPercent"));
+    return saved >= 25 && saved <= 75 ? saved : 50;
+  });
   return (
-    <>
-      <div className="formats">
-        <button type="button" onClick={() => act("Flip")}>
-          {text.flipBoard}
-        </button>
-      </div>
-      <Moves view={view} act={act} />
-    </>
+    <div className="rail">
+      <Group
+        orientation="vertical"
+        onLayoutChanged={({ moves }) => {
+          if (moves >= 25 && moves <= 75)
+            localStorage.setItem("movesHeightPercent", String(moves));
+        }}
+      >
+        <Panel id="moves" defaultSize={`${size}%`} minSize="25%">
+          <div className="rail-content">
+            {top}
+            {!guided && (
+              <fieldset disabled={disabled}>
+                <Moves view={view} act={act} />
+              </fieldset>
+            )}
+          </div>
+        </Panel>
+        <Separator aria-label={text.splitRail} />
+        <Panel id="coach" defaultSize={`${100 - size}%`} minSize="25%">
+          <div className="rail-content" id="mode-coach" tabIndex={-1}>
+            {!guided && view.comments && (
+              <p className="source-comments">{view.comments}</p>
+            )}
+            {children}
+          </div>
+        </Panel>
+      </Group>
+    </div>
   );
 }
 
@@ -73,7 +116,9 @@ function Position({
   disabled,
   act,
   lesson = false,
+  result = null,
 }: {
+  result?: EngineResult | null;
   view: WorkspaceView;
   disabled: boolean;
   act: Model["act"];
@@ -93,6 +138,7 @@ function Position({
         disabled={disabled || promotion.length > 0}
         onMove={move}
       />
+      {!lesson && <Evaluation result={result} />}
       {promotion.length > 0 && (
         <div role="group" aria-label={text.promotion}>
           <p>{text.promotion}</p>
@@ -253,7 +299,9 @@ function boardKeys(
   if (
     disabled ||
     (event.target instanceof HTMLElement &&
-      event.target.closest("input,textarea,select"))
+      event.target.closest(
+        'input,textarea,select,[role="separator"],#mode-coach,#mode-analysis',
+      ))
   )
     return;
   const action = { ArrowLeft: "Back", ArrowRight: "Forward", Home: "First" }[
@@ -266,11 +314,16 @@ function boardKeys(
 }
 
 function CurrentPosition({
+  result,
   coach,
   view,
   disabled,
   act,
-}: Pick<Model, "coach" | "act"> & { view: WorkspaceView; disabled: boolean }) {
+}: Pick<Model, "coach" | "act"> & {
+  view: WorkspaceView;
+  disabled: boolean;
+  result: EngineResult | null;
+}) {
   const preview = coach.active;
   if (!preview)
     return (
@@ -281,6 +334,7 @@ function CurrentPosition({
         </p>
         <Position
           key={view.revision}
+          result={result}
           view={view}
           disabled={disabled}
           act={act}
@@ -304,7 +358,24 @@ function CurrentPosition({
   );
 }
 
+function useEvidence(view: WorkspaceView | null) {
+  const [evidence, setEvidence] = useState<{
+    revision: string;
+    result: EngineResult | null;
+  }>();
+  const result =
+    evidence && evidence.revision === view?.revision ? evidence.result : null;
+  return {
+    result,
+    setResult: (result: EngineResult | null) => {
+      if (view) setEvidence({ revision: view.revision, result });
+    },
+  };
+}
+
 export function Board({
+  analysis,
+  coachPanel,
   state,
   pending,
   unavailable,
@@ -313,6 +384,7 @@ export function Board({
   coach,
 }: Model) {
   const view = state.view;
+  const evidence = useEvidence(view);
   const workspace = useSourceScroll(view);
   const wasGuided = useRef(false);
   useLayoutEffect(() => {
@@ -327,7 +399,7 @@ export function Board({
   return (
     <section
       ref={workspace}
-      className="workspace"
+      className={coach.lesson ? "workspace" : "workspace opened"}
       aria-label={text.boardWorkspace}
       tabIndex={0}
       aria-busy={pending}
@@ -335,51 +407,72 @@ export function Board({
         if (!coach.lesson) boardKeys(event, disabled, act);
       }}
     >
-      <h2>
-        {text.boardWorkspace} · #{view.game}
-      </h2>
-      {coach.lesson ? (
-        <Guided view={view} coach={coach} question={coach.lesson} />
-      ) : (
-        <>
-          <p>{text.boardInstructions}</p>
-          {state.notice !== "Ready" && (
-            <p role="alert">{notices[state.notice]}</p>
-          )}
-          {pending && <p role="status">{text.loading}</p>}
-          {unavailable && (
-            <div>
-              <p role="status">{text.boardUnavailable}</p>
-              <button type="button" disabled={pending} onClick={refresh}>
-                {text.retryBoard}
+      <div className="board-column">
+        <h2>
+          {text.boardWorkspace} · #{view.game}
+        </h2>
+        {coach.lesson ? (
+          <Guided view={view} coach={coach} question={coach.lesson} />
+        ) : (
+          <>
+            <p>{text.boardInstructions}</p>
+            {state.notice !== "Ready" && (
+              <p role="alert">{notices[state.notice]}</p>
+            )}
+            {pending && <p role="status">{text.loading}</p>}
+            {unavailable && (
+              <div>
+                <p role="status">{text.boardUnavailable}</p>
+                <button type="button" disabled={pending} onClick={refresh}>
+                  {text.retryBoard}
+                </button>
+              </div>
+            )}
+            <CurrentPosition
+              result={evidence.result}
+              coach={coach}
+              view={view}
+              disabled={disabled}
+              act={act}
+            />
+            <fieldset disabled={disabled}>
+              <button type="button" onClick={() => act("Flip")}>
+                {text.flipBoard}
               </button>
+              <Source view={view} act={act} />
+            </fieldset>
+          </>
+        )}
+      </div>
+      <div hidden={!!coach.lesson}>
+        <Rail
+          view={view}
+          guided={!!coach.lesson}
+          disabled={disabled}
+          act={act}
+          top={
+            <div id="mode-analysis" tabIndex={-1} hidden={!analysis}>
+              <Analysis
+                {...evidence}
+                guided={!!coach.lesson}
+                guide={(node, checkpoint) =>
+                  void coach.guide({
+                    Start: { node, checkpoint, record: view.record },
+                  })
+                }
+                revision={view.revision}
+                disabled={disabled || coach.reading}
+                jump={(node) => {
+                  act({ Select: { node } });
+                  workspace.current?.focus();
+                }}
+              />
             </div>
-          )}
-          <CurrentPosition
-            coach={coach}
-            view={view}
-            disabled={disabled}
-            act={act}
-          />
-          <fieldset disabled={disabled}>
-            <Navigation view={view} act={act} />
-            <Source view={view} act={act} />
-          </fieldset>
-          {view.comments && <p className="source-comments">{view.comments}</p>}
-        </>
-      )}
-      <Analysis
-        guided={!!coach.lesson}
-        guide={(node, checkpoint) =>
-          void coach.guide({ Start: { node, checkpoint, record: view.record } })
-        }
-        revision={view.revision}
-        disabled={disabled || coach.reading}
-        jump={(node) => {
-          act({ Select: { node } });
-          workspace.current?.focus();
-        }}
-      />
+          }
+        >
+          {coachPanel}
+        </Rail>
+      </div>
     </section>
   );
 }

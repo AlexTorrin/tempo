@@ -390,18 +390,27 @@ function Totals({ reply }: { reply?: LibraryReply }) {
   );
 }
 
-function Workspace({ library: l }: { library: Model }) {
+function Workspace({
+  library: l,
+  analysis,
+}: {
+  library: Model;
+  analysis?: boolean;
+}) {
+  const coach = l.reply && (
+    <Coach
+      model={l.coach}
+      reply={l.reply}
+      disabled={l.pending || !!l.failure}
+    />
+  );
   return (
     <>
-      {l.reply && (
-        <Coach
-          model={l.coach}
-          reply={l.reply}
-          disabled={l.pending || !!l.failure}
-        />
-      )}
+      {!l.reply?.board?.view && coach}
       {l.reply?.board && (
         <Board
+          coachPanel={coach}
+          analysis={analysis}
           coach={l.coach}
           state={l.reply.board}
           pending={l.pending}
@@ -410,53 +419,61 @@ function Workspace({ library: l }: { library: Model }) {
           refresh={() => l.search(l.query)}
         />
       )}
-      <SourceActions library={l} />
     </>
   );
 }
 
-export function Games({ library: l }: { library: Model }) {
+export function Games({
+  library: l,
+  analysis,
+}: {
+  library: Model;
+  analysis?: boolean;
+}) {
   return (
     <div className="games">
-      <Workspace library={l} />
-      <div className="overview">
-        <Totals reply={l.reply} />
-        <span>
-          <HardDrive size={16} aria-hidden />
-          {text.local}
-        </span>
+      <Workspace library={l} analysis={analysis} />
+      <div id="mode-games" tabIndex={-1}>
+        <SourceActions library={l} />
+        <div className="overview">
+          <Totals reply={l.reply} />
+          <span>
+            <HardDrive size={16} aria-hidden />
+            {text.local}
+          </span>
+        </div>
+        <Browse library={l} />
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const raw = new FormData(event.currentTarget).get("notation");
+            l.submit(typeof raw === "string" ? raw : "");
+          }}
+        >
+          <h2>{text.importTitle}</h2>
+          <fieldset disabled={l.pending || !l.reply}>
+            <Editor library={l} />
+          </fieldset>
+          {l.failure && <p role="alert">{l.failure}</p>}
+          <button className="submit" disabled={l.pending} type="submit">
+            <Import aria-hidden />
+            {l.failure === text.failed ? text.retry : text.save}
+          </button>
+        </form>
+        <div role="status" aria-live="polite">
+          {l.pending && (l.reply ? text.saving : text.loading)}
+          {l.reply && l.report && <Report reply={l.reply} label={l.report} />}
+        </div>
+        {l.reply?.accounts && (
+          <Accounts
+            statusFailed={l.statusFailed}
+            reply={l.reply}
+            pending={l.pending}
+            refreshing={l.refreshing}
+            act={l.act}
+          />
+        )}
       </div>
-      <Browse library={l} />
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          const raw = new FormData(event.currentTarget).get("notation");
-          l.submit(typeof raw === "string" ? raw : "");
-        }}
-      >
-        <h2>{text.importTitle}</h2>
-        <fieldset disabled={l.pending || !l.reply}>
-          <Editor library={l} />
-        </fieldset>
-        {l.failure && <p role="alert">{l.failure}</p>}
-        <button className="submit" disabled={l.pending} type="submit">
-          <Import aria-hidden />
-          {l.failure === text.failed ? text.retry : text.save}
-        </button>
-      </form>
-      <div role="status" aria-live="polite">
-        {l.pending && (l.reply ? text.saving : text.loading)}
-        {l.reply && l.report && <Report reply={l.reply} label={l.report} />}
-      </div>
-      {l.reply?.accounts && (
-        <Accounts
-          statusFailed={l.statusFailed}
-          reply={l.reply}
-          pending={l.pending}
-          refreshing={l.refreshing}
-          act={l.act}
-        />
-      )}
     </div>
   );
 }

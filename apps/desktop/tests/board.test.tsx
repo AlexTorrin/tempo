@@ -1,17 +1,32 @@
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import type { WorkspaceView } from "../src/shared/ipc";
 import { rootView } from "./fixtures/workspace";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+// jsdom has no layout. Playwright exercises the real resize observer.
+vi.stubGlobal(
+  "ResizeObserver",
+  class {
+    observe = vi.fn();
+    unobserve = vi.fn();
+    disconnect = vi.fn();
+  },
+);
 vi.stubGlobal("matchMedia", () => ({
   matches: true,
   addEventListener: vi.fn(),
   removeEventListener: vi.fn(),
 }));
 const { App } = await import("../src/app/App");
+beforeEach(() => {
+  // Keep the resize handle away from user-event's default pointer (0, 0).
+  const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+  bounds.mockReturnValue(new DOMRect(100, 100, 320, 320));
+  return () => bounds.mockRestore();
+});
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
@@ -39,6 +54,10 @@ function reply(
 function engineReply(args: unknown, result: unknown) {
   const { input } = args as { input: object };
   return Promise.resolve({ ...input, result });
+}
+
+async function openAnalysis(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: "Анализ" }));
 }
 
 const card = {
@@ -195,6 +214,9 @@ test("coach recovers, shows evidence and exits the verified preview with Escape"
   await screen.findByText(/Запрос не выполнен/);
   await user.click(ask);
   await screen.findByText(/Сравните две позиции/);
+  await openAnalysis(user);
+  await user.click(screen.getByRole("button", { name: "Тренер" }));
+  screen.getByText(/Сравните две позиции/);
   screen.getByText(/board.annotate/);
   screen.getByText(/e4 \(e2e4\)/);
   expect(document.querySelector(".board-surface svg line")).not.toBeNull();
@@ -241,9 +263,6 @@ test("a late coach card after cancellation cannot start playback", async () => {
 });
 
 async function exerciseHighlights(user: ReturnType<typeof userEvent.setup>) {
-  // Chessground projects SVGs using the board aspect ratio; jsdom has no layout.
-  using bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
-  bounds.mockReturnValue(new DOMRect(0, 0, 320, 320));
   const count = vi.mocked(invoke).mock.calls.length;
   const toggle = screen.getByText("Доска сравнения");
   expect(document.querySelectorAll("cg-board")).toHaveLength(1);
@@ -366,6 +385,7 @@ test("comparison retries, withholds unsupported gains and ignores obsolete selec
       }),
     );
   render(<App />);
+  await openAnalysis(user);
   await user.click(await screen.findByText("Загрузить сохранённый разбор"));
   const button = await screen.findByText("Сравнить ход 1 · e2e4");
   await user.click(button);
@@ -466,6 +486,7 @@ test("guided review hides answers, rejects a foreign wait and isolates keyboard 
     return { ...input, ...answers.shift() };
   });
   render(<App />);
+  await openAnalysis(user);
   await user.click(await screen.findByText("Загрузить сохранённый разбор"));
   const ask = await screen.findByText("Почему изменилась позиция? · 1");
   expect(ask.hasAttribute("disabled")).toBe(true);
@@ -585,6 +606,7 @@ test("partial review withholds scores, retries refresh and ignores a late report
     )
     .mockImplementationOnce((_command, args) => engineReply(args, "Cancelled"));
   render(<App />);
+  await openAnalysis(user);
   await user.click(await screen.findByText("Выбрать Stockfish"));
   await user.click(screen.getByText("Быстрый разбор"));
   await screen.findByText("Спорная оценка");
@@ -627,6 +649,7 @@ test("board navigation cancels the exact search and ignores late replies", async
     )
     .mockImplementationOnce((_command, args) => engineReply(args, "Cancelled"));
   render(<App />);
+  await openAnalysis(user);
   await user.click(await screen.findByText("Выбрать Stockfish"));
   await user.click(screen.getByText("Анализировать позицию"));
   screen.getByText("Остановить анализ");
@@ -668,11 +691,15 @@ test("engine retry keeps the budget and board, shows mate separately and clears 
       Promise.resolve(reply(args, { ...rootView, revision: "2", black: true })),
     );
   render(<App />);
+  await openAnalysis(user);
   await user.click(await screen.findByText("Выбрать Stockfish"));
   const field = screen.getByLabelText("Варианты");
   await user.clear(field);
   await user.type(field, "2{Enter}");
   await screen.findByText(/Анализ не удался/);
+  expect(screen.getByLabelText("Оценка позиции").textContent).toBe(
+    "Нет оценки движка",
+  );
   expect(screen.getByLabelText("Текущая FEN").textContent).toBe(rootView.fen);
   await user.click(screen.getByText("Повторить анализ"));
   expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
@@ -681,9 +708,17 @@ test("engine retry keeps the budget and board, shows mate separately and clears 
   await screen.findByText("Мат -3");
   screen.getByText("15 сП");
   screen.getByText(/Из кэша/);
+  await user.click(screen.getByRole("button", { name: "Партии" }));
+  expect(screen.getByLabelText("Оценка позиции").textContent).toBe(
+    "Оценка за белых · Мат -3 · #42",
+  );
+  await openAnalysis(user);
   await user.click(screen.getByText("Перевернуть доску"));
   await screen.findByText(/Чёрные снизу/);
   expect(screen.queryByText("Мат -3")).toBeNull();
+  expect(screen.getByLabelText("Оценка позиции").textContent).toBe(
+    "Нет оценки движка",
+  );
 });
 
 test("keyboard collection and export actions use the acknowledged source and retain drafts on failure", async () => {

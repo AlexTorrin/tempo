@@ -250,6 +250,10 @@ const en = {
   Result: "Conflicting game result",
   Limit: "Too many moves or nested variations",
   games: "Games",
+  analysis: "Analysis",
+  evaluation: "Position evaluation",
+  noEvaluation: "No engine evaluation",
+  splitRail: "Moves and coach split",
   settings: "Settings",
   backups: "Library backups",
   backupHint:
@@ -541,6 +545,10 @@ const ru: Partial<typeof en> = {
   Result: "Противоречивый результат партии",
   Limit: "Слишком много ходов или вложенных вариантов",
   games: "Партии",
+  analysis: "Анализ",
+  evaluation: "Оценка позиции",
+  noEvaluation: "Нет оценки движка",
+  splitRail: "Высота панелей ходов и тренера",
   settings: "Настройки",
   backups: "Резервные копии библиотеки",
   backupHint:

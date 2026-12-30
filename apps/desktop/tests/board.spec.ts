@@ -1,6 +1,66 @@
 import { expect, test } from "@playwright/test";
 import { installWorkspaceBridge } from "./fixtures/workspace";
 
+test("rail restores its split, stacks in order and keeps the opened position across modes", async ({
+  page,
+}) => {
+  await page.addInitScript(installWorkspaceBridge);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("movesHeightPercent", "999"));
+  await page.getByText("Открыть #1").click();
+  const rail = page.locator(".rail");
+  const surface = page.locator(".board-surface");
+  const split = rail.getByRole("separator");
+  const moves = page.locator(".move-list");
+  const coach = page.locator("#mode-coach");
+  await expect(rail).toHaveCSS("width", "360px");
+  const box = await surface.boundingBox();
+  expect(box?.width).toBe(box?.height);
+  expect(box!.width).toBeGreaterThanOrEqual(360);
+  expect((await rail.boundingBox())!.x).toBeGreaterThan(box!.x + box!.width);
+  await expect(split).toHaveAttribute("aria-valuenow", "50");
+  await split.press("ArrowDown");
+  await expect
+    .poll(() =>
+      page.evaluate(() => Number(localStorage.getItem("movesHeightPercent"))),
+    )
+    .toBeGreaterThan(50);
+  const saved = await split.getAttribute("aria-valuenow");
+  await page.reload();
+  await expect(split).toHaveAttribute("aria-valuenow", saved!);
+  await moves.getByText(/1 · d4/).click();
+  await page.getByText("Перевернуть доску", { exact: true }).click();
+  const engine = page.getByRole("button", { name: "Выбрать Stockfish" });
+  await expect(engine).toBeHidden();
+  await page.getByRole("button", { name: "Анализ", exact: true }).click();
+  await expect(engine).toBeVisible();
+  await page.getByRole("button", { name: "Тренер", exact: true }).click();
+  await expect(engine).toBeHidden();
+  await expect(page.getByText(/Чёрные снизу/)).toBeVisible();
+  await expect(moves.locator('[aria-current="step"]')).toContainText("d4");
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(page.locator("nav")).toHaveCSS("flex-direction", "row");
+  await expect(rail).toHaveCSS("width", "310px");
+  const order = [
+    surface,
+    page.locator(".evaluation"),
+    moves,
+    coach,
+    page.locator(".browse"),
+    page.locator("#notation"),
+  ];
+  const positions = await Promise.all(
+    order.map(async (item) => (await item.boundingBox())!.y),
+  );
+  expect(positions).toEqual([...positions].sort((a, b) => a - b));
+  expect(
+    await page
+      .locator("main")
+      .evaluate((main) => main.scrollWidth <= main.clientWidth),
+  ).toBe(true);
+});
+
 test("keyboard jumps after a chart sample and before a critical move", async ({
   page,
 }) => {
@@ -8,6 +68,9 @@ test("keyboard jumps after a chart sample and before a critical move", async ({
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/");
   await page.getByText("Открыть #1").press("Enter");
+  await page
+    .getByRole("button", { name: "Анализ", exact: true })
+    .press("Enter");
   const load = page.getByText("Загрузить сохранённый разбор");
   await load.press("Enter");
   const chart = page.getByRole("group", { name: /Ожидание движка/ });

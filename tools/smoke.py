@@ -255,6 +255,7 @@ while read -r line; do
 done
 """)
     executable.chmod(0o700)
+    click(app, "Анализ")
     click(app, "Выбрать Stockfish")
     dialog = wait_for(app, lambda node: node.get_role() == Atspi.Role.DIALOG
                       and node.get_name() == "Stockfish")
@@ -287,8 +288,12 @@ done
     wait_for(app, named("c5 Nf3"))
     click(app, "Доска сравнения")
     wait_for(app, named("4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2"))
-    fact = wait_for(app, lambda node: node.get_role() in (Atspi.Role.PUSH_BUTTON, Atspi.Role.TOGGLE_BUTTON)
-                    and "Фигура на поле pe5" in (node.get_name() or ""))
+    # WebKit may insert line breaks in the narrow analysis panel.
+    def pawn_on_e5(node):
+        return (node.get_role() in (Atspi.Role.PUSH_BUTTON, Atspi.Role.TOGGLE_BUTTON)
+                and "Фигура на поле pe5" in " ".join((node.get_name() or "").split()))
+
+    fact = wait_for(app, pawn_on_e5)
     if not fact.do_action(0):
         raise RuntimeError("Cannot pin e5")
     wait_for(app, named("Выделенные поля: e5"))
@@ -446,6 +451,7 @@ with tempfile.TemporaryDirectory() as profile:
             print("Native accounts: invalid name, offline toggle, restore, restart and disconnect")
             print("Native board: restored c4 hypothesis and black orientation")
             dialogue_after_restart(process)
+            click(process, "Анализ")
             click(process, "Загрузить сохранённый разбор")
             wait_for(process, named("Stockfish #6"))
             click(process, "2 · Чёрные · e7e5 · Зевок")

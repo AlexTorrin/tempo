@@ -121,10 +121,70 @@ dt {
 p {
   margin-top: 8px;
 }
+main {
+  container-type: inline-size;
+}
 .games {
   width: min(100%, 720px);
   margin: 0 auto;
   padding: clamp(16px, 4vw, 36px);
+}
+.games:has(.opened) {
+  width: min(100%, 1120px);
+  padding: 12px;
+}
+.opened {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.rail {
+  height: clamp(480px, 82dvh, 960px);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.rail [role="separator"] {
+  height: 6px;
+  width: 100%;
+}
+.rail-content {
+  height: 100%;
+  overflow: auto;
+  padding: 12px;
+}
+.rail-content .workspace,
+.rail-content form.engine {
+  padding: 0;
+  border: none;
+  margin: 0;
+  background: transparent;
+}
+.rail-content h3,
+.rail-content h2 {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.evaluation {
+  display: block;
+  width: min(100%, 520px);
+  margin: 0 auto;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--card);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.board-column .board-surface {
+  margin-bottom: 4px;
+}
+@container (min-width: 786px) {
+  .opened {
+    grid-template-columns: minmax(360px, 1fr) 360px;
+  }
+  .opened + #mode-games {
+    margin-right: 376px;
+  }
 }
 .overview,
 .overview span,
@@ -395,8 +455,15 @@ dd {
   nav {
     height: auto;
     flex: none;
-    flex-flow: row wrap;
+    flex-direction: row;
     padding: 8px;
+  }
+  nav button {
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px;
+    font-size: 12px;
   }
   strong {
     display: none;

@@ -1,5 +1,27 @@
 # Quality gates
 
+## UX.2.2 · Opened workspace
+
+`app` owns mode navigation. `pages/games` keeps the opened board and coach
+mounted between Games, Analysis and Coach. DESIGN_SYSTEM and ADR 0043 require
+a centered board, a 360 px rail with a persisted split, and board → moves →
+coach → library ordering when stacked. The available content width must fit
+both panels plus padding and gap before they sit side by side.
+
+ARCHITECTURE and PLUGIN_SDK keep the Rust workspace revision authoritative.
+The evaluation strip shares the interactive Analysis result from generated
+Stockfish IPC. ENGINE_ANALYSIS requires completed evidence and separate mate
+and centipawn units. Show the first line with its reported perspective and
+run ID; withhold scores on failure, revision change, lesson or preview.
+Mode changes never start a search. No storage schema or IPC change.
+
+Run board Vitest, build, board Playwright and `just check` as in UX.2.1.
+Open a game, resize the moves panel with ArrowDown and reload. Flip after
+d4, open Analysis, then Coach. Check the same cursor and orientation and
+the restored split. At 360 px check order and horizontal overflow. Vitest
+also checks preview continuity, retry, mate, cancellation and obsolete
+replies. Native smoke uses scripted UCI to check the Black position after c4.
+
 ## UX.2.1 · A single clickable move list
 
 Owning module: `pages/games`. DESIGN_SYSTEM sections 2, 3 and 8 require
