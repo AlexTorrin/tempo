@@ -1,4 +1,6 @@
 #![cfg(unix)]
+#[path = "engine/coach.rs"]
+mod coach;
 #[path = "engine/preview.rs"]
 mod preview;
 use adapters::Library;

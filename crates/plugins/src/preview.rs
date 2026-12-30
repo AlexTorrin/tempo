@@ -141,6 +141,29 @@ fn replay(root: &Snapshot, moves: Vec<String>) -> Result<Vec<(String, Arrow)>, E
     Ok(frames)
 }
 
+/// Keep the current preview intact while the host validates a presentation.
+pub struct Pending<'a> {
+    registry: &'a mut Registry,
+    overlay: Overlay,
+    active: Active,
+}
+
+impl Pending<'_> {
+    pub fn registry(&self) -> &Registry {
+        self.registry
+    }
+    pub fn overlay(&self) -> &Overlay {
+        &self.overlay
+    }
+    pub fn publish(self) -> Overlay {
+        self.registry.preview = Preview {
+            sequence: self.active.id,
+            active: Some(self.active),
+        };
+        self.overlay
+    }
+}
+
 impl Registry {
     pub fn preview_sequence(&self) -> u64 {
         self.preview.sequence
@@ -153,6 +176,18 @@ impl Registry {
         reader: &impl LineReader,
         stop: &CancellationToken,
     ) -> Result<Overlay, Error> {
+        self.prepare_annotation(call, root, reader, stop)
+            .await
+            .map(Pending::publish)
+    }
+
+    pub async fn prepare_annotation(
+        &mut self,
+        call: Call<'_>,
+        root: &Snapshot,
+        reader: &impl LineReader,
+        stop: &CancellationToken,
+    ) -> Result<Pending<'_>, Error> {
         let timeout = self.authorize(&call, Tool::BoardAnnotate)?;
         let Annotate {
             snapshot_id,
@@ -178,16 +213,16 @@ impl Registry {
             length: frames.len(),
             arrow: frames[0].1.clone(),
         };
-        self.preview = Preview {
-            sequence: id,
-            active: Some(Active {
+        Ok(Pending {
+            registry: self,
+            overlay,
+            active: Active {
                 id,
                 root: root.clone(),
                 line,
                 frames,
-            }),
-        };
-        Ok(overlay)
+            },
+        })
     }
 
     /// Absolute ply within the active line. Zero restores and retires the overlay.

@@ -15,6 +15,18 @@ Follow LINUX.md once online. The pnpm install policy allows esbuild and leaves L
 
 ## Required regressions
 
+### 04B.4 bounded coach turns
+
+Run `cargo test --locked -p agent-runtime` and
+`cargo test --locked -p adapters --test engine coach -- --nocapture`.
+Check the Black rapid loss opens before an engine is configured. The
+scripted engine supplies e4 e5 against the imported d4 game. Inspect a
+repaired prompt and a deterministic e4 card after a forged line ID, each
+with 14 reported tokens from two loopback requests. Verify a cancelled
+request leaves the previous preview playable, a duplicate seek fails,
+step zero restores revision 1 and reopening the same root during generation
+rejects the late result. No cloud requests, desktop or external model needed.
+
 ### 04B.3 verified preview
 
 Run `cargo test --locked -p adapters --test engine preview -- --nocapture`.

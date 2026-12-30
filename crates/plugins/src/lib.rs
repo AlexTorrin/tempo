@@ -7,7 +7,7 @@ use tokio_util::sync::CancellationToken;
 mod games;
 mod preview;
 pub use games::{GameTools, Loss, Open, Selection};
-pub use preview::{Frame, LineId, LineReader, Overlay};
+pub use preview::{Frame, LineId, LineReader, Overlay, Pending};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Capability {

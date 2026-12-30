@@ -22,7 +22,7 @@ impl Library {
         settings: Settings,
         nodes: u64,
         run_id: i64,
-    ) -> impl LineReader + 'a {
+    ) -> impl LineReader + Sync + 'a {
         Lines {
             library: self,
             queue,
@@ -30,6 +30,62 @@ impl Library {
             nodes,
             run_id,
         }
+    }
+}
+
+/// Trusted, turn-scoped bindings. No implicit engine or remote route.
+pub struct Coach<'a> {
+    pub library: &'a Library,
+    pub engine: Option<(&'a Queue, Settings, u64)>,
+    pub local: Option<(&'a crate::LmStudio, &'a llm::LocalRoutes)>,
+}
+
+impl agent_runtime::Services for Coach<'_> {
+    async fn analyze(
+        &self,
+        root: &Snapshot,
+        stop: &CancellationToken,
+    ) -> Result<agent_runtime::Analysis, Error> {
+        let (queue, settings, nodes) = self.engine.ok_or(Error::Unavailable)?;
+        let state = self.library.workspace(None).await.map_err(unavailable)?;
+        let (current, line) = replay_board(state, root.revision)?;
+        if current != *root {
+            return Err(Error::Stale);
+        }
+        let request = Request {
+            line,
+            settings,
+            nodes,
+            ..Request::default()
+        };
+        let run = queue
+            .submit(engine::Priority::Interactive, request, stop)
+            .await
+            .map_err(|_| {
+                if stop.is_cancelled() {
+                    Error::Cancelled
+                } else {
+                    Error::Unavailable
+                }
+            })?;
+        Ok(agent_runtime::Analysis {
+            run: run.id,
+            nodes: run.evidence.iteration.nodes,
+        })
+    }
+
+    fn lines(&self, run: i64) -> Result<impl LineReader + Sync, Error> {
+        let (queue, settings, nodes) = self.engine.ok_or(Error::Unavailable)?;
+        Ok(self.library.engine_lines(queue, settings, nodes, run))
+    }
+
+    async fn explain(&self, context: &str, stop: &CancellationToken) -> Option<llm::Generation> {
+        let (studio, routes) = self.local?;
+        Some(
+            studio
+                .generate(routes, llm::Task::Explain, context, stop)
+                .await,
+        )
     }
 }
 
