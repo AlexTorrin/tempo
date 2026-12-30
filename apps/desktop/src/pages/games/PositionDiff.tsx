@@ -50,18 +50,19 @@ function Fact({
   fact: Observation;
   highlights: Highlights;
 }) {
+  const label = `${text[fact.basis]} · ${fact.white ? text.white : text.black} · ${text[fact.feature]} ${fact.notation}`;
+  const change = `${fact.before ?? "—"} → ${fact.after ?? "—"}`;
+  const pinned =
+    highlights.pinned?.fact === fact ? ` · ${text.pinnedFact}` : "";
   return (
     <button
       type="button"
+      aria-label={`${label}: ${change}${pinned}`}
       data-fact={fact.id}
       {...highlights.events(card, fact)}
     >
-      {text[fact.basis]} · {fact.white ? text.white : text.black} ·{" "}
-      {text[fact.feature]} {fact.notation}:{" "}
-      <b>
-        {fact.before ?? "—"} → {fact.after ?? "—"}
-      </b>
-      {highlights.pinned?.fact === fact && ` · ${text.pinnedFact}`}
+      {label}: <b>{change}</b>
+      {pinned}
     </button>
   );
 }

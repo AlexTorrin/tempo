@@ -165,6 +165,7 @@ const en = {
     "Could not export the complete PGN. Check the source, size limits and write access, then retry.",
   openGame: "Open",
   retryBoard: "Restore board",
+  boardLoadFailed: "Could not load the board.",
   boardUnavailable:
     "Board unavailable. Showing the last acknowledged position; trial input is retained.",
   boardWorkspace: "Game board",
@@ -459,6 +460,7 @@ const ru: Partial<typeof en> = {
     "Не удалось экспортировать PGN целиком. Проверьте источник, ограничения размера и права на запись, затем повторите попытку.",
   openGame: "Открыть",
   retryBoard: "Восстановить доску",
+  boardLoadFailed: "Не удалось загрузить доску.",
   boardUnavailable:
     "Доска недоступна. Показана последняя подтверждённая позиция; введённый ход сохранён.",
   boardWorkspace: "Доска партии",

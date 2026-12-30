@@ -130,7 +130,11 @@ test("recover a saved branch, fork by turn ID and keep archived text inert", asy
   ];
   const actions: object[] = [];
   vi.mocked(invoke).mockImplementation((cmd, args) => {
-    if (cmd === "local_library") return Promise.resolve(reply(args));
+    if (cmd === "local_library")
+      return Promise.resolve({
+        ...reply(args),
+        revision: actions.length >= 4 ? "2" : "1",
+      });
     const { input } = args as { input: object };
     actions.push(input);
     if (actions.length === 1) return Promise.reject(new Error("transport"));
@@ -157,7 +161,7 @@ test("recover a saved branch, fork by turn ID and keep archived text inert", asy
   expect(actions.at(-1)).toMatchObject({
     branch: "14",
     action: { Fork: "93" },
-    library: "1",
+    library: "2",
     revision: rootView.revision,
   });
   await user.click(screen.getByText("Новый диалог"));
@@ -256,6 +260,7 @@ async function exerciseHighlights(user: ReturnType<typeof userEvent.setup>) {
   expect(document.querySelectorAll("cg-board")).toHaveLength(1);
   await user.click(toggle);
   expect(document.querySelectorAll("cg-board")).toHaveLength(2);
+  screen.getByRole("button", { name: /Фигура на поле Pe2: 1 → —/ });
   const fact = screen.getByText(/Возможный мотив.*Вилка/);
   await user.hover(fact);
   screen.getByText(/Выделенные поля: e5/);
@@ -840,30 +845,47 @@ test("failed list selection retains the acknowledged current ply without replay"
 });
 
 test("coach request in flight does not lock the board", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   const user = userEvent.setup();
-  vi.mocked(invoke).mockImplementation(async (cmd, args) => {
-    if (cmd === "local_library") {
-      const { input } = args as { input: { board?: unknown } };
-      return Promise.resolve(
-        input.board
-          ? reply(args, { ...rootView, revision: "2", black: true })
-          : reply(args),
-      );
-    }
-    const { input } = args as { input: { action: unknown } };
-    if (input.action === "Cancel") return coachReply(args, "Progress");
-    return new Promise(() => undefined);
-  });
-  render(<App />);
-  await user.click(await screen.findByText("Покажи проверенный вариант"));
-  await screen.findByText("Отменить запрос");
-  const flip = screen.getByRole("button", { name: "Перевернуть доску" });
-  expect(flip.matches(":disabled")).toBe(false);
-  await user.click(flip);
-  await screen.findByText(/Чёрные снизу/);
-  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
-    input: { board: { action: "Flip" } },
-  });
+  try {
+    vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+      if (cmd === "local_library") {
+        const { input } = args as { input: { board?: unknown } };
+        return Promise.resolve(
+          input.board
+            ? reply(args, { ...rootView, revision: "2", black: true })
+            : reply(args),
+        );
+      }
+      const { input } = args as { input: { action: unknown } };
+      if (input.action === "Cancel") return coachReply(args, "Progress");
+      return new Promise(() => undefined);
+    });
+    render(<App />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await user.click(screen.getByText("Покажи проверенный вариант"));
+    screen.getByText("Отменить запрос");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+      input: { action: "Progress" },
+    });
+    const flip = screen.getByRole("button", { name: "Перевернуть доску" });
+    expect(flip.matches(":disabled")).toBe(false);
+    await user.click(flip);
+    screen.getByText(/Чёрные снизу/);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(800);
+    });
+    expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+      input: { board: { action: "Flip" } },
+    });
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("library search does not lock the board and a stale library reply does not revert it", async () => {
@@ -895,6 +917,116 @@ test("library search does not lock the board and a stale library reply does not 
   });
   await screen.findByText(/Чёрные снизу/);
   expect(screen.getByLabelText("Текущая FEN").textContent).toBe(rootView.fen);
+});
+
+test("a failed first open offers a retry for the same source", async () => {
+  const user = userEvent.setup();
+  vi.mocked(invoke)
+    .mockImplementationOnce((_, args) =>
+      Promise.resolve({
+        ...reply(args),
+        entries: [{ id: "1", white: "Alice", black: "Bob" }],
+        board: { revision: "0", notice: "Ready", view: null },
+      }),
+    )
+    .mockRejectedValueOnce(new Error("transport"))
+    .mockImplementationOnce((_, args) => Promise.resolve(reply(args)));
+  render(<App />);
+  await user.click(await screen.findByText("Открыть #1"));
+  expect(screen.getByRole("alert").textContent).toMatch(/доск/i);
+  await user.click(screen.getByText("Восстановить доску"));
+  await screen.findByText(rootView.fen);
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: {
+      board: { revision: "0", action: { Open: { game: "1", record: null } } },
+    },
+  });
+});
+
+test.each(["1", "3"])(
+  "a late account reply at revision %s keeps the newer search page and library revision",
+  async (revision) => {
+    const user = userEvent.setup();
+    let finish = () => {};
+    vi.mocked(invoke)
+      .mockImplementationOnce((_, args) =>
+        Promise.resolve({
+          ...reply(args),
+          accounts: [],
+        }),
+      )
+      .mockImplementationOnce(
+        (_, args) =>
+          new Promise((resolve) => {
+            finish = () =>
+              resolve({
+                ...reply(args),
+                revision,
+                accounts: [],
+                offline: true,
+                account_result: "Offline",
+              });
+          }),
+      )
+      .mockImplementationOnce((_, args) =>
+        Promise.resolve({
+          ...reply(args),
+          accounts: [],
+          revision: "3",
+          entries: [{ id: "2", white: "Alice", black: "Bob" }],
+        }),
+      )
+      .mockImplementationOnce((_, args) =>
+        Promise.resolve(
+          reply(args, { ...rootView, revision: "2", black: true }),
+        ),
+      );
+    render(<App />);
+    await user.click(
+      await screen.findByText("Остановить обновление и выключить сеть"),
+    );
+    await user.type(screen.getByLabelText("Игрок"), "Alice");
+    await user.click(screen.getByText("Найти"));
+    await screen.findByText("Alice — Bob");
+    await act(async () => {
+      finish();
+      await Promise.resolve();
+    });
+    screen.getByText("Alice — Bob");
+    await user.click(screen.getByText("Перевернуть доску"));
+    await screen.findByText(/Чёрные снизу/);
+    screen.getByText("Alice — Bob");
+    screen.getByText(/Сеть выключена/);
+    expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+      input: { revision: "3", query: { player: "Alice" } },
+    });
+  },
+);
+
+test("a board reply keeps the import report rows", async () => {
+  const user = userEvent.setup();
+  vi.mocked(invoke)
+    .mockImplementationOnce((_, args) => Promise.resolve(reply(args)))
+    .mockImplementationOnce((_, args) =>
+      Promise.resolve({
+        ...reply(args),
+        rows: [{ ordinal: 1, outcome: "Created", ply: null }],
+      }),
+    )
+    .mockImplementationOnce((_, args) =>
+      Promise.resolve(reply(args, { ...rootView, revision: "2", black: true })),
+    );
+  render(<App />);
+  await screen.findByText(rootView.fen);
+  await user.type(
+    screen.getByPlaceholderText("1. e4 e5 2. Nf3 Nc6 *"),
+    "1. e4 *",
+  );
+  await user.click(screen.getByText("Импортировать"));
+  await screen.findByText(/1 — Сохранено/);
+  await user.click(screen.getByText("Перевернуть доску"));
+  await screen.findByText(/Чёрные снизу/);
+  screen.getByText(/1 — Сохранено/);
 });
 
 test("account refresh does not lock the board", async () => {
@@ -985,13 +1117,15 @@ test("failed moves preserve acknowledged FEN and draft; conflict and illegal rep
   await screen.findByRole("alert");
   expect(screen.getByLabelText("Текущая FEN").textContent).toBe(rootView.fen);
   screen.getByDisplayValue("e2e5");
-  expect(
-    screen
-      .getByRole("button", { name: "Перевернуть доску" })
-      .matches(":disabled"),
-  ).toBe(true);
+  const flip = screen.getByRole("button", { name: "Перевернуть доску" });
+  expect(flip).toHaveProperty("disabled", true);
+  await user.click(flip);
+  expect(invoke).toHaveBeenCalledTimes(2);
   await user.click(screen.getByRole("button", { name: "Восстановить доску" }));
   await screen.findByText(/Доска изменилась/);
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: { board: null },
+  });
   screen.getByDisplayValue("e2e5");
   await user.click(screen.getByRole("button", { name: "Сделать пробный ход" }));
   await screen.findByText(/Нелегальный ход/);

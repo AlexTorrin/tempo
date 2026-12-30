@@ -18,6 +18,16 @@ request to be issued. A library reply resolving after the flip must not
 revert the acknowledged position. The same three fixtures fail against the
 previous global `pending` implementation.
 
+Regression cases also resolve an account request after a newer search at
+equal and older library revisions, flip after import, and retry a failed
+first Open with its original board revision. Recovering a failed move reads
+the current workspace without replaying the move. A fake interval verifies
+that changing the board stops coach progress requests even if the cancelled
+turn never settles. After a saved turn, the next coach action must use the
+updated library revision even if the board revision stayed the same.
+Native smoke checks that the e5 fact remains accessible by name in a
+narrow panel and pinning it highlights e5.
+
 Manual demo: open a game, ask the coach for a verified line and, before it
 answers, flip the board or type a UCI move. Then start a library search and
 flip again; the search result must not undo the flip. With an account

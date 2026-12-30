@@ -47,11 +47,57 @@ function laneOfAction(action: LibraryAction | null): Lane {
     : "library";
 }
 
-function numericBoardRevision(value: LibraryReply | undefined) {
-  const revision = value?.board?.view?.revision;
-  if (revision === undefined) return null;
-  const parsed = Number(revision);
-  return Number.isFinite(parsed) ? parsed : null;
+type BoardRequest = { revision: string; action: WorkspaceAction };
+
+function boardRevision(value: LibraryReply) {
+  return BigInt(value.board?.revision ?? value.board?.view?.revision ?? "0");
+}
+
+function mergeReply(
+  prev: LibraryReply | undefined,
+  result: LibraryReply,
+  lane: Lane,
+  otherLaneUnchanged: boolean,
+): LibraryReply {
+  if (!prev) return result;
+  const delta = boardRevision(result) - boardRevision(prev);
+  const older = BigInt(result.revision) < BigInt(prev.revision);
+  const { revision, games, studies, collections } = older ? prev : result;
+  const summary = { revision, games, studies, collections };
+  // Saving a coach turn can advance the library revision without changing the board.
+  if (lane === "board")
+    return {
+      ...prev,
+      ...summary,
+      board: delta < 0 ? prev.board : result.board,
+    };
+
+  const board = delta > 0 ? result.board : prev.board;
+  if (lane === "accounts") {
+    const { entries, next } = otherLaneUnchanged && !older ? result : prev;
+    return {
+      ...prev,
+      ...summary,
+      board,
+      entries,
+      next,
+      accounts: result.accounts,
+      offline: result.offline,
+      progress: result.progress,
+      account_result: result.account_result,
+    };
+  }
+  if (result.notice === "Restored") return { ...result, board };
+  const status = otherLaneUnchanged && !older ? result : prev;
+  return {
+    ...result,
+    ...summary,
+    board,
+    accounts: status.accounts,
+    offline: status.offline,
+    progress: status.progress,
+    account_result: prev.account_result,
+  };
 }
 
 export function useLibrary() {
@@ -78,7 +124,7 @@ export function useLibrary() {
     accounts: 0,
   });
   const pollSeq = useRef(0);
-  const boardRevision = useRef<number | null>(null);
+  const retryOpen = useRef<BoardRequest | null>(null);
   const [lastAccount, setLastAccount] = useState<LibraryAction>();
   const [statusFailed, setStatusFailed] = useState(false);
   const coach = useCoach(
@@ -116,7 +162,7 @@ export function useLibrary() {
           if (pollSeq.current !== seq) return;
           setStatusFailed(false);
           setReply((prev) =>
-            prev
+            prev && BigInt(revision) >= BigInt(prev.revision)
               ? {
                   ...prev,
                   progress,
@@ -144,21 +190,23 @@ export function useLibrary() {
     };
   }, [reply, busy.library, query]);
 
-  function applyReply(result: LibraryReply) {
-    const incoming = numericBoardRevision(result);
-    const current = boardRevision.current;
-    if (incoming !== null && (current === null || incoming > current))
-      boardRevision.current = incoming;
-    setReply((prev) => {
-      const previous = numericBoardRevision(prev);
-      return prev &&
-        incoming !== null &&
-        previous !== null &&
-        incoming < previous
-        ? { ...result, board: prev.board }
-        : result;
-    });
-    setStatusFailed(false);
+  function begin(
+    lane: Lane,
+    board: BoardRequest | null,
+    action: LibraryAction | null,
+  ) {
+    if (lane === "board")
+      retryOpen.current =
+        board && typeof board.action === "object" && "Open" in board.action
+          ? board
+          : null;
+    if (lane === "accounts") setRefreshing(refreshTarget(action));
+    setLaneBusy(lane, true);
+    setLaneFailureValue(lane, "");
+    if (lane === "library") setReport("");
+    const other = lane === "accounts" ? "library" : "accounts";
+    const generation = generations.current[other];
+    return () => !busy[other] && generation === generations.current[other];
   }
 
   async function send(
@@ -166,14 +214,11 @@ export function useLibrary() {
     source: Source | null,
     revision: string,
     search: SearchInput = query,
-    board: { revision: string; action: WorkspaceAction } | null = null,
+    board: BoardRequest | null = null,
     action: LibraryAction | null = null,
   ) {
     const active = ++generations.current[lane];
-    if (lane === "accounts") setRefreshing(refreshTarget(action));
-    setLaneBusy(lane, true);
-    setLaneFailureValue(lane, "");
-    if (lane === "library") setReport("");
+    const otherLaneUnchanged = begin(lane, board, action);
     const outcome = await localLibrary(
       revision,
       source,
@@ -186,7 +231,9 @@ export function useLibrary() {
     );
     if (active !== generations.current[lane]) return;
     if (outcome.ok) {
-      applyReply(outcome.value);
+      const unchanged = otherLaneUnchanged();
+      setReply((prev) => mergeReply(prev, outcome.value, lane, unchanged));
+      if (lane !== "board") setStatusFailed(false);
       if (lane === "library") setReport(source?.label ?? "");
     } else setLaneFailureValue(lane, text.failed);
     setLaneBusy(lane, false);
@@ -195,7 +242,9 @@ export function useLibrary() {
   useEffect(() => {
     void send("library", null, "0");
     return () => {
-      generations.current = { board: 0, library: 0, accounts: 0 };
+      generations.current.board++;
+      generations.current.library++;
+      generations.current.accounts++;
     };
   }, []);
 
@@ -277,7 +326,13 @@ export function useLibrary() {
       });
     },
     refreshBoard: () => {
-      void send("board", null, reply?.revision ?? "0", query);
+      void send(
+        "board",
+        null,
+        reply?.revision ?? "0",
+        query,
+        reply?.board?.view ? null : retryOpen.current,
+      );
     },
     search: (next: SearchInput) => {
       setQuery(next);

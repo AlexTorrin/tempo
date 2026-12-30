@@ -375,6 +375,27 @@ function useEvidence(view: WorkspaceView | null) {
   };
 }
 
+function EmptyBoard({
+  state,
+  pending,
+  unavailable,
+  refresh,
+}: Pick<Model, "state" | "pending" | "unavailable" | "refresh">) {
+  if (pending) return <p role="status">{text.loading}</p>;
+  if (unavailable)
+    return (
+      <div>
+        <p role="alert">{text.boardLoadFailed}</p>
+        <button type="button" onClick={refresh}>
+          {text.retryBoard}
+        </button>
+      </div>
+    );
+  return state.notice === "Ready" ? null : (
+    <p role="alert">{notices[state.notice]}</p>
+  );
+}
+
 export function Board({
   analysis,
   coachPanel,
@@ -394,9 +415,7 @@ export function Board({
     wasGuided.current = !!coach.lesson;
   }, [coach.lesson, workspace]);
   if (!view)
-    return state.notice === "Ready" ? null : (
-      <p role="alert">{notices[state.notice]}</p>
-    );
+    return <EmptyBoard {...{ state, pending, unavailable, refresh }} />;
   const disabled = pending || unavailable;
   return (
     <section

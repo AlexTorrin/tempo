@@ -66,10 +66,12 @@ export function useCoach(
   const [examples, setExamples] =
     useState<Extract<Result, { Examples: unknown }>["Examples"]>();
   const current = useRef<Job | null>(null);
+  const progressTimer = useRef<number | undefined>(undefined);
   const cancelled = useRef(false);
   const active = preview?.revision === revision ? preview : undefined;
 
   function reset() {
+    window.clearInterval(progressTimer.current);
     const job = current.current;
     current.current = null;
     if (job) void job("Cancel").catch(() => undefined);
@@ -85,6 +87,7 @@ export function useCoach(
   }
   useEffect(
     () => () => {
+      window.clearInterval(progressTimer.current);
       const job = current.current;
       current.current = null;
       if (job) void job("Cancel").catch(() => undefined);
@@ -247,6 +250,7 @@ export function useCoach(
         })
         .catch(() => undefined);
     }, 400);
+    progressTimer.current = timer;
     try {
       const { result, request, events, archive } = await job(action);
       if (current.current !== job) return;
