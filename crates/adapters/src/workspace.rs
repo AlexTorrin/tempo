@@ -177,19 +177,31 @@ impl WorkspaceStore for Library {
                 save_cursor(&mut tx, &mut cursor).await?;
             }
         }
-        let view = read::view(&mut tx, &cursor).await?;
+        let state = board_state(&mut tx, &cursor, notice).await?;
         tx.commit().await?;
-        Ok(BoardState {
-            revision: cursor.revision,
-            notice,
-            view,
-        })
+        Ok(state)
     }
 }
 
-pub(crate) async fn validate_cursor(db: &mut Db) -> Result<(), Error> {
+async fn board_state(
+    db: &mut Db,
+    cursor: &Cursor,
+    notice: BoardNotice,
+) -> Result<BoardState, Error> {
+    Ok(BoardState {
+        revision: cursor.revision,
+        notice,
+        view: read::view(db, cursor).await?,
+    })
+}
+
+pub(crate) async fn current(db: &mut Db) -> Result<BoardState, Error> {
     let cursor = Cursor::read(db).await?;
-    read::view(db, &cursor).await?;
+    board_state(db, &cursor, BoardNotice::Ready).await
+}
+
+pub(crate) async fn validate_cursor(db: &mut Db) -> Result<(), Error> {
+    current(db).await?;
     Ok(())
 }
 

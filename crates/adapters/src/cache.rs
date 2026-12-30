@@ -19,6 +19,22 @@ pub(crate) fn checksum(key: &str, value: &str) -> Vec<u8> {
         .to_vec()
 }
 
+pub(crate) async fn checked_row(
+    db: &mut sqlx::SqliteConnection,
+    id: i64,
+) -> Result<(i64, String, String), Error> {
+    let (key, value, digest): (String, String, Vec<u8>) =
+        sqlx::query_as("SELECT compatibility,evidence,checksum FROM engine_runs WHERE id=?")
+            .bind(id)
+            .fetch_one(db)
+            .await
+            .map_err(|_| Error::Storage)?;
+    if checksum(&key, &value) != digest {
+        return Err(Error::Storage);
+    }
+    Ok((id, key, value))
+}
+
 impl Cache for RunCache {
     async fn latest(&self, key: &str) -> Result<Option<(i64, String)>, Error> {
         let row: Option<(i64, String, Vec<u8>)> = sqlx::query_as(

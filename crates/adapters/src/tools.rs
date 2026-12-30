@@ -1,9 +1,75 @@
 use crate::{Library, store, workspace};
+use engine::{Queue, Replay, Request, Settings};
 use game_library::{BoardNotice, BoardState, NodeRef, Platform, WorkspaceStore};
-use plugins::{BoardReader, Error, GameTools, Loss, Node, Open, Snapshot};
+use plugins::{BoardReader, Error, GameTools, LineId, LineReader, Loss, Node, Open, Snapshot};
 use sqlx::{SqliteConnection as Db, query_as};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
+
+struct Lines<'a> {
+    library: &'a Library,
+    queue: &'a Queue,
+    settings: Settings,
+    nodes: u64,
+    run_id: i64,
+}
+
+impl Library {
+    /// Scope the tool to one unrestricted analysis selected by the host.
+    pub fn engine_lines<'a>(
+        &'a self,
+        queue: &'a Queue,
+        settings: Settings,
+        nodes: u64,
+        run_id: i64,
+    ) -> impl LineReader + 'a {
+        Lines {
+            library: self,
+            queue,
+            settings,
+            nodes,
+            run_id,
+        }
+    }
+}
+
+impl LineReader for Lines<'_> {
+    async fn resolve(&self, root: &Snapshot, id: LineId) -> Result<Vec<String>, Error> {
+        if self.run_id != id.run_id {
+            return Err(Error::Denied);
+        }
+        let mut tx = self.library.0.begin().await.map_err(unavailable)?;
+        let state = workspace::current(&mut tx).await.map_err(unavailable)?;
+        let (current, line) = replay_board(state, root.revision)?;
+        if current != *root {
+            return Err(Error::Stale);
+        }
+        let row = crate::cache::checked_row(&mut tx, id.run_id)
+            .await
+            .map_err(|_| Error::InvalidResponse)?;
+        tx.commit().await.map_err(unavailable)?;
+        let run = Replay::new(vec![row])
+            .and_then(|mut replay| {
+                replay.next_run(Request {
+                    line,
+                    nodes: self.nodes,
+                    settings: self.settings,
+                    ..Request::default()
+                })
+            })
+            .map_err(|_| Error::InvalidResponse)?;
+        if !self.queue.matches_run(&run, self.settings) {
+            return Err(Error::InvalidResponse);
+        }
+        run.evidence
+            .iteration
+            .lines
+            .into_iter()
+            .nth(id.pv.checked_sub(1).ok_or(Error::InvalidArguments)? as usize)
+            .map(|line| line.moves)
+            .ok_or(Error::InvalidArguments)
+    }
+}
 
 impl BoardReader for Library {
     async fn snapshot(&self, revision: i64) -> Result<Snapshot, Error> {
@@ -13,21 +79,31 @@ impl BoardReader for Library {
 }
 
 fn snapshot(state: BoardState, revision: i64) -> Result<Snapshot, Error> {
+    replay_board(state, revision).map(|(root, _)| root)
+}
+
+fn replay_board(
+    state: BoardState,
+    revision: i64,
+) -> Result<(Snapshot, chess_core::GameLine), Error> {
     if state.revision != revision || state.notice == BoardNotice::Conflict {
         return Err(Error::Stale);
     }
     let view = state.view.ok_or(Error::NoBoard)?;
     let line = view.replay().ok_or(Error::InvalidResponse)?;
-    Ok(Snapshot {
-        revision: view.revision,
-        game_id: view.game,
-        record_id: view.record,
-        node: match view.node {
-            NodeRef::Source(id) => Node::Source(id),
-            NodeRef::Hypothesis(id) => Node::Hypothesis(id),
+    Ok((
+        Snapshot {
+            revision: view.revision,
+            game_id: view.game,
+            record_id: view.record,
+            node: match view.node {
+                NodeRef::Source(id) => Node::Source(id),
+                NodeRef::Hypothesis(id) => Node::Hypothesis(id),
+            },
+            fen: line.current().fen(),
         },
-        fen: line.current().fen(),
-    })
+        line,
+    ))
 }
 
 fn unavailable(_: sqlx::Error) -> Error {

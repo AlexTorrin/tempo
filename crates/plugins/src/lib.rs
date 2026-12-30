@@ -5,13 +5,17 @@ use serde::{Deserialize, Serialize};
 use std::{num::NonZeroU64, time::Duration};
 use tokio_util::sync::CancellationToken;
 mod games;
+mod preview;
 pub use games::{GameTools, Loss, Open, Selection};
+pub use preview::{Frame, LineId, LineReader, Overlay};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Capability {
     ReadBoard,
     SearchGames,
     OpenBoard,
+    AnnotateBoard,
+    PlayBoard,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -19,6 +23,8 @@ pub enum Tool {
     BoardSnapshot,
     GamesSearch,
     BoardOpen,
+    BoardAnnotate,
+    BoardPlay,
 }
 
 pub struct Manifest {
@@ -35,6 +41,7 @@ pub struct Manifest {
 impl Tool {
     fn manifest(self) -> Manifest {
         match self {
+            Self::BoardAnnotate | Self::BoardPlay => preview::manifest(self),
             Self::GamesSearch => Manifest {
                 id: "games.search",
                 version: 1,
@@ -76,14 +83,14 @@ struct SnapshotRequest {
     revision: i64,
 }
 
-#[derive(Debug, Serialize, JsonSchema, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum Node {
     Source(i64),
     Hypothesis(i64),
 }
 
-#[derive(Debug, Serialize, JsonSchema, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Snapshot {
     pub revision: i64,
@@ -141,6 +148,7 @@ pub struct Call<'a> {
 
 pub struct Registry {
     session: NonZeroU64,
+    preview: preview::Preview,
     entries: Vec<(Tool, Manifest)>,
 }
 
@@ -152,6 +160,7 @@ impl Registry {
     ) -> Result<Self, Error> {
         let mut registry = Self {
             session,
+            preview: Default::default(),
             entries: Vec::new(),
         };
         for &(tool, version) in tools {

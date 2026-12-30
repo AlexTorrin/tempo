@@ -8,8 +8,8 @@ Build-time registration. Tool manifests declare stable namespaced ID, version, i
 | board.open | host selection, gameId, recordId, sourceNodeId, revision | authoritative snapshot |
 | analysis.compare | nodeId, legal candidate, budget | jobId or evidence IDs |
 | knowledge.diff | nodeId, childId | facts and witnesses |
-| board.annotate | snapshotId, factIds, lineIds | overlay ID |
-| board.play | snapshotId, lineId, step count | preview cursor |
+| board.annotate | snapshotId, sequence, factIds, lineIds | overlay ID, root, line, length and arrow |
+| board.play | snapshotId, sequence, overlayId, lineId, steps | preview frame and new sequence |
 | lesson.await_move | snapshotId, exerciseId | durable wait token |
 | notes.save | nodeId, text, idempotency key | note ID |
 
@@ -18,6 +18,20 @@ The host supplies an account ID or requests unambiguous resolution. This
 filter returns one summary or null without pagination. Retain the selection
 in the host session for `board.open`; use `rootId` as `sourceNodeId` to
 open the initial position. See ADR 0031 for metadata and revision rules.
+
+04B.3 uses the board revision as `snapshotId` within an authorized session.
+Use the current preview sequence (initially zero) and exactly one verified
+line. Facts remain unavailable until knowledge tools exist. The overlay ID
+is also the sequence after annotation. Seek to an absolute ply, or use zero
+to restore and close. See ADR 0032 for host constraints.
+
+```json
+{"snapshotId":1,"sequence":0,"factIds":[],"lineIds":[{"runId":1,"pv":1}]}
+```
+
+```json
+{"snapshotId":1,"sequence":1,"overlayId":1,"lineId":{"runId":1,"pv":1},"steps":2}
+```
 
 Example UI payload
 ```json

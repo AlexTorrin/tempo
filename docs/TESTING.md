@@ -15,6 +15,17 @@ Follow LINUX.md once online. The pnpm install policy allows esbuild and leaves L
 
 ## Required regressions
 
+### 04B.3 verified preview
+
+Run `cargo test --locked -p adapters --test engine preview -- --nocapture`.
+The scripted UCI process stores e4 e5 for the root of a d4 game. Inspect
+the e2e4 arrow, Black and White frames and restored start FEN at sequence 4.
+The source still has only d4 and workspace revision 1. Check that the same
+FEN without repetition history, wrong budget, settings, record, run or PV,
+corrupt checksum and forged facts fail. Duplicate, skipped, cancelled and
+out-of-range events preserve the preview. Navigating to d4 prevents a late
+restore from replacing it.
+
 ### 04B.2 last rapid loss and navigation
 
 Run `cargo test --locked -p adapters --test rapid -- --nocapture`.

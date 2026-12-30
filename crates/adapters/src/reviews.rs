@@ -53,16 +53,7 @@ async fn load(
         .into_iter()
         .flatten()
     {
-        let (key, value, digest): (String, String, Vec<u8>) =
-            query_as("SELECT compatibility,evidence,checksum FROM engine_runs WHERE id=?")
-                .bind(id)
-                .fetch_one(&mut *db)
-                .await
-                .map_err(storage)?;
-        if checksum(&key, &value) != digest {
-            return Err(Error::Storage);
-        }
-        rows.push((id, key, value));
+        rows.push(crate::cache::checked_row(db, id).await?);
     }
     let result =
         analysis::replay(line.clone(), budget as u64, &edge.uci, Replay::new(rows)?).await?;

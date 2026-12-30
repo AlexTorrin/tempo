@@ -1,4 +1,6 @@
 #![cfg(unix)]
+#[path = "engine/preview.rs"]
+mod preview;
 use adapters::Library;
 use chess_core::GameLine;
 use engine::{CancellationToken, Error, Installation, Priority, Queue, Request, Run};
