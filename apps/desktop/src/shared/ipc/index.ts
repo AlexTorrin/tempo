@@ -30,7 +30,12 @@ export const getAppInfo = commands.get_app_info;
 
 const session = crypto.randomUUID();
 let turn = 0;
-export function coachTurn(revision: string, account: string | null) {
+export function coachTurn(
+  revision: string,
+  account: string | null,
+  library: string,
+  branch: string | null,
+) {
   const request = ++turn;
   return async (action: CoachAction) => {
     const reply = await commands.coach({
@@ -38,6 +43,9 @@ export function coachTurn(revision: string, account: string | null) {
       request,
       revision,
       account,
+      library,
+      branch,
+      english: document.documentElement.lang === "en",
       action,
     });
     if (

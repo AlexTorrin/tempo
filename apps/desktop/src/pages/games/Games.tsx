@@ -53,6 +53,7 @@ export function useLibrary() {
   const [statusFailed, setStatusFailed] = useState(false);
   const coach = useCoach(
     reply?.board?.revision ?? reply?.board?.view?.revision ?? "0",
+    reply?.revision ?? "0",
     () => void send(null, reply?.revision ?? "0"),
   );
 

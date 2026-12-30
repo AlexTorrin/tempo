@@ -1,5 +1,19 @@
 const en = {
   title: "Coach",
+  History: "Saved conversations",
+  outdated: "Position or library changed. Reload saved conversations.",
+  fresh: "New conversation",
+  resume: "Resume branch",
+  fork: "Fork after exchange",
+  branch: "Current branch",
+  parent: "From branch",
+  count: "Exchanges",
+  empty: "No saved conversations.",
+  privacy:
+    "Answers and positions are saved locally without encryption. Resuming or forking restores the saved board.",
+  unsaved: "Answer not saved. Check saved conversations or start a new one.",
+  retry:
+    "Could not confirm the change. Reload saved conversations before retrying.",
   loss: "Open my last rapid loss",
   explain: "Show a verified line",
   scope: "Account",
@@ -41,6 +55,21 @@ const en = {
 };
 const ru: typeof en = {
   title: "Тренер",
+  History: "Сохранённые диалоги",
+  outdated: "Позиция или библиотека изменилась. Обновите список диалогов.",
+  fresh: "Новый диалог",
+  resume: "Продолжить ветку",
+  fork: "Создать ветку после ответа",
+  branch: "Текущая ветка",
+  parent: "Из ветки",
+  count: "Ответов",
+  empty: "Сохранённых диалогов пока нет.",
+  privacy:
+    "Ответы и позиции сохраняются на устройстве без шифрования. При продолжении или создании ветки доска вернётся к сохранённой позиции.",
+  unsaved:
+    "Ответ не сохранён. Проверьте сохранённые диалоги или начните новый.",
+  retry:
+    "Не удалось подтвердить изменение. Перед повтором обновите сохранённые диалоги.",
   loss: "Открой моё последнее поражение в рапиде",
   explain: "Покажи проверенный вариант",
   scope: "Аккаунт для разбора",

@@ -1,5 +1,24 @@
 # Quality gates
 
+## 06A.4 · Desktop dialogue walkthrough
+
+Run `cargo test --locked -p desktop desktop_coach`,
+`pnpm exec vitest run apps/desktop/tests/board.test.tsx` and `just check`.
+
+1. In a local game play c4 as a hypothesis, flip to Black, select Stockfish
+   and ask for a verified line. Check the current branch. Play the first
+   preview move, exit and restart offline. Open another game.
+2. In Saved conversations resume the first branch. Verify the answer, c4
+   FEN and Black orientation without selecting an engine. Fork at the first
+   answer. Check both branches remain available and resume the original.
+   The Rust test also appends a second exchange, rejects stale forking and
+   checks the original transcript after a fork.
+3. The native smoke fixture seeds a pattern and two dependent summaries
+   only in its stopped disposable profile. Forget the pattern in Settings.
+   Check the empty profile and verify the summaries, inputs and FTS rows
+   disappeared. The board tests exercise lost replies, stale history,
+   inert archived markup, a failed save and starting fresh.
+
 ## 06A.3 · Memory and style walkthrough
 
 Run `cargo test --locked -p adapters --test memory`,

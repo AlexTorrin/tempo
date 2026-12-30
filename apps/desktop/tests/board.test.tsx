@@ -104,6 +104,78 @@ function coachReply(args: unknown, result: unknown) {
   });
 }
 
+test("recover a saved branch, fork by turn ID and keep archived text inert", async () => {
+  const user = userEvent.setup();
+  const branch = { id: "14", parent: null, count: "1" };
+  const turns = [
+    { id: "93", player: "Original", coach: "<img src=x> board.play +9" },
+  ];
+  const replies = [
+    { result: "Stale" },
+    { archive: { List: [branch] } },
+    { archive: { Saved: { branch, turns } } },
+    {
+      archive: {
+        Saved: { branch: { ...branch, id: "15", parent: "14" }, turns },
+      },
+    },
+    { archive: { List: [] } },
+  ];
+  const actions: object[] = [];
+  vi.mocked(invoke).mockImplementation((cmd, args) => {
+    if (cmd === "local_library") return Promise.resolve(reply(args));
+    const { input } = args as { input: object };
+    actions.push(input);
+    if (actions.length === 1) return Promise.reject(new Error("transport"));
+    return Promise.resolve({
+      ...input,
+      result: "History",
+      events: [],
+      ...replies.shift(),
+    });
+  });
+  render(<App />);
+  const list = await screen.findByText("Сохранённые диалоги");
+  await user.click(list);
+  await screen.findByText(/Не удалось подтвердить изменение/);
+  await user.click(list);
+  await screen.findByText(/Обновите список диалогов/);
+  await user.click(list);
+  await user.click(await screen.findByText("Продолжить ветку #14"));
+  await screen.findByText(turns[0].coach);
+  expect(document.querySelector("bdi img")).toBeNull();
+  expect(screen.queryByText("Показать следующий ход")).toBeNull();
+  await user.click(screen.getByText("Создать ветку после ответа 1"));
+  await screen.findByText(/Текущая ветка #15/);
+  expect(actions.at(-1)).toMatchObject({
+    branch: "14",
+    action: { Fork: "93" },
+    library: "1",
+    revision: rootView.revision,
+  });
+  await user.click(screen.getByText("Новый диалог"));
+  expect(screen.queryByText(turns[0].coach)).toBeNull();
+  await user.click(list);
+  await screen.findByText(/Сохранённых диалогов пока нет/);
+  expect(actions.at(-1)).toMatchObject({ branch: null });
+});
+
+test("a failed archive write leaves the verified preview available without retrying", async () => {
+  const user = userEvent.setup();
+  vi.mocked(invoke).mockImplementation(async (cmd, args) =>
+    cmd === "local_library"
+      ? reply(args)
+      : { ...(await coachReply(args, card)), archive: "Unsaved" },
+  );
+  render(<App />);
+  await user.click(await screen.findByText("Покажи проверенный вариант"));
+  await screen.findByText(/Ответ не сохранён/);
+  screen.getByText("Показать следующий ход");
+  expect(
+    vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "coach"),
+  ).toHaveLength(1);
+});
+
 test("coach recovers, shows evidence and exits the verified preview with Escape", async () => {
   const user = userEvent.setup();
   const fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";

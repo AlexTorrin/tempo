@@ -9,6 +9,10 @@ use serde::{Deserialize, Serialize};
 use std::num::NonZeroU64;
 use tokio::sync::Mutex;
 use ts_rs::TS;
+mod history;
+pub(super) use history::Archive;
+#[cfg(test)]
+pub use history::{BranchInfo, Message};
 
 #[cfg(all(test, unix))]
 mod tests;
@@ -19,6 +23,9 @@ pub struct CoachInput {
     session: String,
     request: u32,
     revision: String,
+    library: String,
+    branch: Option<String>,
+    english: bool,
     account: Option<String>,
     action: CoachAction,
 }
@@ -26,6 +33,9 @@ pub struct CoachInput {
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub enum CoachAction {
+    History,
+    Resume(String),
+    Fork(String),
     Loss,
     Explain {
         english: bool,
@@ -48,6 +58,7 @@ pub struct CoachReply {
     revision: String,
     events: Vec<Event>,
     result: CoachOutcome,
+    archive: Option<Archive>,
 }
 
 #[derive(Clone, Serialize, TS)]
@@ -94,6 +105,7 @@ impl From<Activity> for Event {
 
 #[derive(Serialize, TS)]
 pub enum CoachOutcome {
+    History,
     Busy,
     Stale,
     Cancelled,
@@ -278,10 +290,11 @@ impl Service {
             return Err(());
         }
         let mut events = vec![];
+        let mut archive = None;
         let result = if matches!(input.action, CoachAction::Cancel | CoachAction::Progress) {
             self.coach.control(&input, &mut events)
         } else {
-            self.run_turn(db, &input, &mut events).await?
+            self.run_turn(db, &input, &mut events, &mut archive).await?
         };
         Ok(CoachReply {
             session: input.session,
@@ -289,6 +302,7 @@ impl Service {
             revision: input.revision,
             events,
             result,
+            archive,
         })
     }
 
@@ -297,8 +311,11 @@ impl Service {
         db: &Library,
         input: &CoachInput,
         events: &mut Vec<Event>,
+        archive: &mut Option<Archive>,
     ) -> Result<CoachOutcome, ()> {
         let revision = number(&input.revision)?;
+        number(&input.library)?;
+        input.branch.as_deref().map(id).transpose()?;
         let account = input.account.as_deref().map(id).transpose()?;
         let Ok(selected) = self.selected.try_lock() else {
             return Ok(CoachOutcome::Busy);
@@ -321,6 +338,12 @@ impl Service {
         }
         let dialogue = state.as_mut().ok_or(())?;
         dialogue.last = input.request;
+        if matches!(
+            input.action,
+            CoachAction::History | CoachAction::Resume(_) | CoachAction::Fork(_)
+        ) {
+            return history::browse(db, input, dialogue, archive).await;
+        }
         let Ok(intent) = dialogue.intent(&input.action) else {
             return Ok(CoachOutcome::Stale);
         };
@@ -361,6 +384,7 @@ impl Service {
             .await;
         *events = active.lock().unwrap().take().ok_or(())?.events;
         let outcome = CoachOutcome::from(result);
+        *archive = history::save(db, input, &outcome).await;
         match outcome {
             CoachOutcome::Card { .. } => dialogue.card = Some(input.request),
             CoachOutcome::Opened { .. } | CoachOutcome::Restored => dialogue.card = None,

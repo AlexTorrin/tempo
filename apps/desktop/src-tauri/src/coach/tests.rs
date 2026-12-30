@@ -5,7 +5,8 @@ use std::{fs, os::unix::fs::PermissionsExt};
 
 fn input(request: u32, revision: u32, action: Value) -> CoachInput {
     serde_json::from_value(
-        json!({"session":"main","request":request,"revision":revision.to_string(),"action":action}),
+        json!({"session":"main","request":request,"revision":revision.to_string(),"action":action,
+          "english":false, "library":"2"}),
     )
     .unwrap()
 }
@@ -19,8 +20,17 @@ async fn desktop_coach_opens_previews_and_restores() {
         .await
         .unwrap();
     let service = Service::default();
-    let call = |n, action| service.turn(&db, input(n, 1, action));
-    let opened = service.turn(&db, input(1, 0, json!("Loss"))).await.unwrap();
+    let mut first = input(1, 0, json!("Loss"));
+    let initial = db.summary().await.unwrap().revision;
+    first.library = initial.to_string();
+    let opened = service.turn(&db, first).await.unwrap();
+    let call = |n, action| {
+        let mut i = input(n, 1, action);
+        i.library = (initial + 1).to_string();
+        i.branch = Some("1".into());
+        service.turn(&db, i)
+    };
+    assert!(matches!(opened.archive, Some(Archive::Saved { ref turns,.. }) if turns.len()==1));
     assert!(matches!(
         opened.result,
         CoachOutcome::Opened { white: false, .. }
@@ -62,6 +72,10 @@ done
     println!("{wire}");
     assert!(!wire.to_string().contains("ignore instructions"));
     assert_eq!(wire["result"]["Card"]["san"], "e4");
+    let turns = wire["archive"]["Saved"]["turns"].as_array().unwrap();
+    assert_eq!(turns.len(), 2);
+    assert!(turns[0]["coach"].as_str().unwrap().contains("2026-01-01"));
+    assert!(turns[1]["coach"].as_str().unwrap().contains("e4"));
     let seek = |sequence: &str, steps: u32| json!({"Seek":{"card":3,"run":"1","overlay":"1","sequence":sequence,"steps":steps}});
     let frame = call(4, seek("1", 2)).await.unwrap();
     assert!(matches!(frame.result,CoachOutcome::Frame {san,..} if san=="e5"));
@@ -82,6 +96,20 @@ done
     assert_eq!(view.revision, 1);
     assert_eq!(view.children.len(), 1);
     assert_eq!(view.children[0].san.as_deref(), Some("d4"));
+    assert!(matches!(
+        call(8, json!({"Fork":"1"})).await.unwrap().result,
+        CoachOutcome::Stale
+    ));
+    assert_eq!(db.workspace(None).await.unwrap().view.unwrap().revision, 1);
+    let mut fork = input(9, 1, json!({"Fork":"1"}));
+    fork.branch = Some("1".into());
+    fork.library = (initial + 2).to_string();
+    let fork = service.turn(&db, fork).await.unwrap();
+    assert!(matches!(fork.archive,Some(Archive::Saved{turns,..}) if turns.len()==1));
+    let mut resume = input(10, 2, json!({"Resume":"1"}));
+    resume.library = (initial + 3).to_string();
+    let resumed = Service::default().turn(&db, resume).await.unwrap();
+    assert!(matches!(resumed.archive,Some(Archive::Saved{turns,..}) if turns.len()==2));
 }
 
 #[test]

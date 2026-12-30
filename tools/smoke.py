@@ -2,6 +2,7 @@
 import ctypes
 import json
 import os
+import sqlite3
 from pathlib import Path
 import subprocess
 import tempfile
@@ -115,10 +116,48 @@ def submit(app, text, expected, label=None, action="Импортировать")
     print("Native library:", expected)
 
 
+def dialogue_after_restart(app):
+    click(app, "Открыть #3")
+    wait_for(app, named("Ход белых"))
+    click(app, "Сохранённые диалоги")
+    click(app, "Продолжить ветку #1")
+    wait_for(app, named("Только проверенный вариант"))
+    wait_for(app, named("2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1"))
+    wait_for(app, named("Чёрные снизу"))
+    click(app, "Создать ветку после ответа 1")
+    wait_for(app, named("Текущая ветка #2"))
+    click(app, "Сохранённые диалоги")
+    click(app, "Продолжить ветку #1")
+    wait_for(app, named("Текущая ветка #1"))
+    print("Native dialogue: offline restart, restored c4 from another game, forked and resumed")
+
+
+def seed_dependencies(database):
+    # Test-only provenance chain in the disposable profile, with the app stopped.
+    with sqlite3.connect(database) as db:
+        db.executescript("""
+            INSERT INTO memories(id,scope,node,body,kind,sample,exceptions,confidence)
+              VALUES(1,2,(SELECT min(id) FROM nodes),'Fixture pattern','pattern',5,1,80);
+            INSERT INTO memories(id,scope,body,kind) VALUES
+              (2,4,'Fixture summary','summary'),(3,4,'Fixture nested summary','summary');
+            INSERT INTO memory_inputs VALUES(2,1),(3,2);
+            INSERT INTO memory_search(rowid,body) SELECT id,body FROM memories;
+            UPDATE collection_state SET revision=revision+1 WHERE id=1;
+        """)
+
+
 def memory_after_restart(app, exports):
     click(app, "Настройки")
     click(app, "Открыть память и стиль")
     wait_for(app, lambda node: editable(node) and content(node) == "Ask first")
+    wait_for(app, named("Вывод на основе партий"))
+    click(app, "Забыть")
+    click(app, "Удалить заметку и зависимые сводки")
+    wait_for(app, named("Заметок не найдено."))
+    with sqlite3.connect(exports.parent / "tempo.sqlite3") as db:
+        for table in ("memories", "memory_search", "memory_inputs"):
+            assert db.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
+    print("Native memory: forgot a pattern, both dependent summaries and FTS rows")
     link = wait_for(app, lambda node: node.get_role() == Atspi.Role.CHECK_BOX
                     and named("Связать с текущим ходом")(node))
     if not link.do_action(0):
@@ -253,6 +292,7 @@ done
     wait_for(app, named("Включить авторазбор"))
     print("Native background: drained two games offline and paused")
     click(app, "Покажи проверенный вариант")
+    wait_for(app, named("Текущая ветка #1"))
     wait_for(app, named("Только проверенный вариант"))
     click(app, "Показать следующий ход")
     wait_for(app, named("4p3/2P5/8/PP1PPPPP/RNBQKBNR w KQkq e6 0 2"))
@@ -351,6 +391,7 @@ with tempfile.TemporaryDirectory() as profile:
             print("Native backup: rejected corruption and restored the selected snapshot")
         finally:
             process.terminate()
+    seed_dependencies(database)
     with subprocess.Popen([binary], env=env) as process:
         try:
             wait_for(process, named("Партий: 2 · Этюдов: 1"))
@@ -362,6 +403,7 @@ with tempfile.TemporaryDirectory() as profile:
             wait_for(process, named("Аккаунт отключён"))
             print("Native accounts: invalid name, offline toggle, restore, restart and disconnect")
             print("Native board: restored c4 hypothesis and black orientation")
+            dialogue_after_restart(process)
             click(process, "Загрузить сохранённый разбор")
             wait_for(process, named("Stockfish #6"))
             click(process, "2 · Чёрные · e7e5 · Зевок")

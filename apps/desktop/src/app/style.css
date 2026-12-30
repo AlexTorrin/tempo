@@ -263,6 +263,12 @@ p {
 .workspace details ol {
   font-variant-numeric: tabular-nums;
 }
+.coach-history {
+  max-height: 18rem;
+  overflow: auto;
+  border-inline-start: 2px solid var(--border);
+  padding-inline-start: 36px;
+}
 .workspace input,
 .workspace select {
   display: block;

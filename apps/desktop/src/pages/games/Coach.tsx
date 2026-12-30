@@ -13,6 +13,9 @@ type Card = Extract<Result, { Card: unknown }>["Card"];
 type Frame = Extract<Result, { Frame: unknown }>["Frame"];
 type Preview = { card: Card; request: number; frame?: Frame; revision: string };
 type Job = ReturnType<typeof coachTurn>;
+type Archive = CoachReply["archive"];
+type Saved = Extract<Archive, { Saved: unknown }>["Saved"];
+type Branches = Extract<Archive, { List: unknown }>["List"];
 
 function description(stage: Events[number]["stage"]) {
   if (typeof stage === "string") return t[stage];
@@ -36,12 +39,20 @@ function answer(result: Result) {
   return `${t.line} #${run} · ${san}. ${prompt}`;
 }
 
-export function useCoach(revision: string, refresh: () => void) {
+export function useCoach(
+  revision: string,
+  library: string,
+  refresh: () => void,
+) {
   const [account, setAccount] = useState("");
   const [events, setEvents] = useState<Events>([]);
   const [dialogue, setDialogue] = useState<string[]>([]);
   const [preview, setPreview] = useState<Preview>();
   const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [saved, setSaved] = useState<Saved>();
+  const [branches, setBranches] = useState<Branches>();
+  const [warning, setWarning] = useState("");
   const current = useRef<Job | null>(null);
   const cancelled = useRef(false);
   const active = preview?.revision === revision ? preview : undefined;
@@ -51,6 +62,9 @@ export function useCoach(revision: string, refresh: () => void) {
     current.current = null;
     if (job) void job("Cancel").catch(() => undefined);
     setBusy(false);
+    setReading(false);
+    setBranches(undefined);
+    setWarning("");
     setPreview(undefined);
     setDialogue([]);
     setEvents([]);
@@ -64,15 +78,75 @@ export function useCoach(revision: string, refresh: () => void) {
     [],
   );
 
-  function publish(result: Result, request: number) {
+  function fresh() {
+    reset();
+    setSaved(undefined);
+  }
+
+  function start() {
+    const job = coachTurn(
+      revision,
+      account || null,
+      library,
+      saved?.branch.id ?? null,
+    );
+    current.current = job;
+    setBranches(undefined);
+    setWarning("");
+    return job;
+  }
+
+  function accept(history: Saved) {
+    setSaved(history);
+    setDialogue([]);
+    refresh();
+  }
+
+  async function browse(action: CoachAction) {
+    if (current.current) return;
+    const job = start();
+    setReading(true);
+    try {
+      const { archive, result } = await job(action);
+      if (current.current !== job) return;
+      if (!archive || archive === "Unsaved") {
+        setWarning(result === "Stale" ? t.outdated : t.retry);
+        refresh();
+      } else if ("List" in archive) setBranches(archive.List);
+      else {
+        setEvents([]);
+        setPreview(undefined);
+        accept(archive.Saved);
+      }
+    } catch {
+      if (current.current !== job) return;
+      setWarning(t.retry);
+      refresh();
+    } finally {
+      if (current.current === job) {
+        current.current = null;
+        setReading(false);
+      }
+    }
+  }
+
+  function updatePreview(result: Result, request: number) {
     if (typeof result === "object" && "Card" in result)
       setPreview({ card: result.Card, request, revision });
     else if (typeof result === "object" && "Frame" in result && active)
       setPreview({ ...active, frame: result.Frame });
     else if (result !== "Busy") setPreview(undefined);
+  }
+
+  function publish(result: Result, request: number, archive?: Archive) {
+    updatePreview(result, request);
+    if (archive && archive !== "Unsaved" && "Saved" in archive)
+      return accept(archive.Saved);
+    if (archive === "Unsaved") setWarning(t.unsaved);
     setDialogue((old) => [...old.slice(-9), answer(result)]);
     if (
       result === "Stale" ||
+      archive === "Unsaved" ||
       (typeof result === "object" && "Opened" in result)
     )
       refresh();
@@ -80,8 +154,7 @@ export function useCoach(revision: string, refresh: () => void) {
 
   async function ask(action: CoachAction, label: string) {
     if (current.current) return;
-    const job = coachTurn(revision, account || null);
-    current.current = job;
+    const job = start();
     cancelled.current = false;
     setDialogue((old) => [...old.slice(-8), label]);
     setEvents([]);
@@ -97,11 +170,13 @@ export function useCoach(revision: string, refresh: () => void) {
         .catch(() => undefined);
     }, 400);
     try {
-      const { result, request, events } = await job(action);
+      const { result, request, events, archive } = await job(action);
       if (current.current !== job) return;
       setEvents(events);
-      if (cancelled.current && action !== "Loss") publish("Cancelled", request);
-      else publish(result, request);
+      if (cancelled.current && action !== "Loss") {
+        publish("Cancelled", request);
+        if (archive) refresh();
+      } else publish(result, request, archive);
     } catch {
       if (current.current !== job) return;
       publish("Failed", 0);
@@ -135,12 +210,19 @@ export function useCoach(revision: string, refresh: () => void) {
     account,
     events,
     dialogue,
+    saved,
+    branches,
+    warning,
+    reading,
+    browse,
+    fresh,
     busy,
+    blocked: busy || reading || !!active,
     ask,
     seek,
     reset,
     select: (value: string) => {
-      reset();
+      fresh();
       setAccount(value);
     },
     cancel: () => {
@@ -151,6 +233,54 @@ export function useCoach(revision: string, refresh: () => void) {
 }
 
 type Model = ReturnType<typeof useCoach>;
+
+function History({ model: m, disabled }: { model: Model; disabled: boolean }) {
+  return (
+    <>
+      <fieldset disabled={disabled || m.blocked}>
+        <button onClick={() => void m.browse("History")}>{t.History}</button>
+        <button onClick={m.fresh}>{t.fresh}</button>
+        <p>{t.privacy}</p>
+        {m.branches?.length === 0 && <p role="status">{t.empty}</p>}
+        {m.branches?.map((b) => (
+          <div key={b.id}>
+            <button onClick={() => void m.browse({ Resume: b.id })}>
+              {t.resume} #{b.id}
+            </button>{" "}
+            {t.count}: {b.count} {b.parent && `${t.parent} #${b.parent}`}
+          </div>
+        ))}
+        {m.saved && (
+          <>
+            <p role="status">
+              {t.branch} #{m.saved.branch.id} · {t.count}:{" "}
+              {m.saved.branch.count}
+            </p>
+            <ol reversed className="coach-history">
+              {m.saved.turns
+                .map((turn, i) => (
+                  <li key={turn.id}>
+                    <p>
+                      › <bdi>{turn.player}</bdi>
+                    </p>
+                    <p>
+                      {t.title}: <bdi>{turn.coach}</bdi>
+                    </p>
+                    <button onClick={() => void m.browse({ Fork: turn.id })}>
+                      {t.fork} {i + 1}
+                    </button>
+                  </li>
+                ))
+                .reverse()}
+            </ol>
+          </>
+        )}
+      </fieldset>
+      {m.reading && <p role="status">{t.Progress}</p>}
+      {m.warning && <p role="alert">{m.warning}</p>}
+    </>
+  );
+}
 
 export function Playback({ model: m }: { model: Model }) {
   useEffect(() => {
@@ -198,7 +328,7 @@ export function Coach({
   return (
     <section aria-label={t.title} className="workspace">
       <h2>{t.title}</h2>
-      <fieldset disabled={disabled || m.busy || !!m.active}>
+      <fieldset disabled={disabled || m.blocked}>
         {accounts.length > 1 && (
           <label>
             {t.scope}
@@ -241,6 +371,7 @@ export function Coach({
           </>
         )}
       </fieldset>
+      <History model={m} disabled={disabled} />
       <div role="log">
         {m.dialogue.map((line, i) => (
           <p key={i}>
