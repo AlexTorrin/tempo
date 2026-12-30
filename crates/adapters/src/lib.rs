@@ -20,6 +20,8 @@ mod reviews;
 pub use reviews::durable::{LessonHint, Wait};
 pub use reviews::{Lesson, LessonFeedback, Ply, Report};
 mod store;
+mod temporary;
+pub use temporary::TemporarySave;
 mod tools;
 pub use tools::Coach;
 mod workspace;

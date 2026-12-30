@@ -5,6 +5,7 @@ mod input;
 mod online;
 mod replay;
 mod storage;
+mod temporary;
 mod workspace;
 
 pub use browse::{
@@ -14,6 +15,9 @@ pub use browse::{
 pub use export::{ExportNode, export_pgn, restore_line_comments};
 pub use online::{OnlineError, OnlineGame, OnlineStore, Perspective, Platform};
 pub use storage::{Decision, Format, Identity, Import, LibraryStore, Saved};
+pub use temporary::{
+    TemporaryAction, TemporaryBoard, TemporaryError, TemporaryStep, TemporaryView,
+};
 pub use workspace::{
     BoardAction, BoardNotice, BoardPosition, BoardState, BoardStep, BoardView, Hypothesis, NodeRef,
     WorkspaceStore,

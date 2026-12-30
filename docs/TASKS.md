@@ -167,6 +167,20 @@ Planned verification slices (parent acceptance remains unchanged):
    default/source selection. Add generated IPC and an ADR for state ownership;
    verify no library writes before saving and no unsupported evaluation.
 
+Verification increments within UX.2.5 (parent acceptance remains unchanged):
+
+1. **UX.2.5.1**: implement the Rust-owned, bounded session-local starting
+   board with legal branching, navigation and orientation. Explicitly save
+   the complete tree through the library facade with board/library revision
+   guards. Verify no pre-save writes, restart discard, atomic failure, retry,
+   immutable source isolation and no invented evidence. Record state ownership
+   in an ADR. No desktop selection, migration or UI in this increment.
+2. **UX.2.5.2**: integrate the temporary board into the desktop workspace,
+   persist default/source selection with a migration and compatible restore,
+   generate IPC and add localized default-board and Save as game controls.
+   Verify input methods, stale replies, explicit save/open, restart discard
+   and restored selection through the real Linux bridge.
+
 ## UX.3 · Owner-led usability assessment
 
 Depends on UX.2.5. Run before 07: the owner still finds the interface

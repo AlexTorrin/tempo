@@ -1,5 +1,47 @@
 # Quality gates
 
+## UX.2.5.1 · Temporary board Rust facade
+
+Owning modules: `game-library` (session-local legal tree) and `adapters`
+(explicit library persistence). DESIGN_SYSTEM section 4 requires no library
+write before Save as game and discarded unsaved moves on restart.
+DATABASE requires immutable sources, exact-import deduplication and complete
+branch preservation. ARCHITECTURE keeps legality in `chess-core` and persistence
+behind the Rust facade. SECURITY requires bounded input and no new agent
+capability. ADR 0050 defines state ownership and the remaining host integration.
+
+Run after `source .local/env`:
+
+```sh
+CARGO_NET_OFFLINE=true cargo test --locked -p game-library -p adapters --test temporary -- --nocapture
+CARGO_NET_OFFLINE=true cargo test --locked -p game-library --lib temporary
+CARGO_NET_OFFLINE=true just check
+```
+
+The domain fixtures cover starting-position legal destinations, UCI/SAN/FEN,
+retained nested branches, select/back/forward/first/flip, existing-child reuse,
+stale/illegal/oversized/missing input, empty save, castling, en passant,
+underpromotion and atomic node/ply/depth/revision limits. PGN replay checks all
+branches and hypothesis provenance; no score or recommendation fields exist.
+
+The SQLite fixtures check zero imports/games/records/nodes/positions/quick jobs
+before saving, fresh-board discard after reopen, explicit full-tree save and
+export, zero engine runs, stale board/library guards, exact retry after a lost
+reply, concurrent saves across independent pools, immutable opened-source and
+cursor isolation, full rollback after a side-branch insert failure and retry.
+Backup/restore retains the saved five-node tree, never its later unsaved move.
+
+Acceptance demo at this Rust-only stage: run the first command and observe
+`explicit save: game=Some(1), all 5 nodes retained, no engine evidence`.
+The fixture creates `e4 (d4) e5 (c5)`, selects d4 and flips in memory, observes
+an empty library, saves explicitly, reopens SQLite and exports both branches.
+The failure fixture injects a SQLite error on c5 and proves all new rows roll
+back while the original c4 source and temporary tree remain unchanged.
+
+No migration, generated IPC or localized UI changed here. The default board
+is **not** yet mounted in the app. UX.2.5.2 must verify persisted default/source
+selection, discarded unsaved lines and explicit saving via real desktop IPC.
+
 ## UX.2.4 · Isolated coach overlay
 
 Owning module: `pages/games`. DESIGN_SYSTEM section 5 and ADR 0043 require
