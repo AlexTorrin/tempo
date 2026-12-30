@@ -167,6 +167,34 @@ Planned verification slices (parent acceptance remains unchanged):
    default/source selection. Add generated IPC and an ADR for state ownership;
    verify no library writes before saving and no unsupported evaluation.
 
+## UX.3 · Owner-led usability assessment
+
+Depends on UX.2.5. Run before 07: the owner still finds the interface
+uncomfortable after the implemented UX changes. Passing layout specifications
+and automated tests is not evidence that the workspace is easy to use.
+
+Assess the running application with the owner on their actual window size
+and input method. Observe opening/importing a game, making and exploring moves,
+requesting and dismissing a coach line, finding analysis, completing a lesson,
+and returning to the previous context. Include loading, failure/retry and
+restart paths. Do not silently substitute an expert walkthrough for owner
+observation or access real accounts without permission.
+
+Record a reproducible usability report with environment, task goals, observed
+hesitations, extra actions, scrolling, discoverability, confusing labels,
+context loss and accessibility problems. Separate owner reports, directly
+observed behaviour and untested hypotheses. Rank findings by impact and
+frequency, not visual preference alone; link screenshots or steps where useful.
+Include a successful scenario and a failed or confusing scenario.
+
+Acceptance: review the findings with the owner and agree a short prioritized
+remediation queue, with observable before/after criteria and verification
+scenarios for each selected fix. Record unresolved disagreements and missing
+observations explicitly. The assessment does not authorize a speculative
+redesign or mark usability problems fixed; implement agreed fixes in separate
+scoped tasks. If owner observation is unavailable, record that blocker and
+leave this ID open rather than declaring success from screenshots or tests.
+
 ## 07 · Personal practice
 Generate drills from verified personal mistakes. Add defense, conversion and opening drills, play-out against engine and FSRS scheduling. Persist due dates and prevent duplicate attempts.
 
