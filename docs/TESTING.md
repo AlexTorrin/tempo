@@ -1,5 +1,68 @@
 # Quality gates
 
+## UX.2.5.2 · Desktop default board and explicit save
+
+Owning modules: desktop `pages/games` and generated board/library IPC;
+`game-library` owns legal temporary trees and `adapters` owns session staging,
+metadata and transactional saves. ADR 0051 traces each input to this authority
+and records the DESIGN_SYSTEM, DATABASE, ARCHITECTURE, PLUGIN_SDK and SECURITY
+invariants. Keep the existing light/dark semantic tokens, typography and square
+board layout; no new palette, navigation mode or decorative panel is introduced.
+Save as game is secondary to moving and appears directly beneath the position,
+before keyboard help and the moves/coach rail in stacked layout.
+
+Run after `source .local/env`:
+
+```sh
+CARGO_NET_OFFLINE=true just bindings
+CARGO_NET_OFFLINE=true cargo test --locked -p adapters --test default_board
+CARGO_NET_OFFLINE=true cargo test --locked -p desktop default_board_ipc
+pnpm exec vitest run apps/desktop/tests/default-board.test.tsx apps/desktop/tests/board.test.tsx
+pnpm build
+pnpm exec playwright test apps/desktop/tests/default-board.spec.ts
+CARGO_NET_OFFLINE=true just check
+```
+
+The five adapter fixtures verify starting legal destinations and zero pre-save
+content rows; metadata-only revision/orientation writes; source/default selection
+and remembered-source cursor; version-14 source upgrade; restart discard;
+saved-only backup/restore; board and library revision conflicts; exact retries;
+peer-pool navigation; rejected foreign-type indices; and atomic metadata/import
+failure with unchanged temporary content. Existing migration fixtures also
+upgrade an empty workspace. The desktop fixture verifies the generated wire,
+`t:0`/`t:1`, explicit save, malformed indices and restart without engine claims.
+
+Four Vitest regressions cover illegal UCI/draft retention, legal hypotheses,
+Home and exact `t:` selection, disabled empty save, explicit failed-save retry,
+no automatic source opening and a late source reply after selecting Default.
+Global coach history and explicit last-loss source opening remain available;
+only explaining the unsaved position is withheld.
+The 360 px Playwright case uses real Chessground clicks, UCI, Home, saving,
+default reload discard, persisted source selection and no horizontal overflow.
+Its transport double deliberately discards temporary state on page reload;
+production temporary lifetime is the **app process**, not a React remount.
+Storybook includes temporary light, dark and narrow states.
+
+Linux `tools/smoke.py` adds a separate disposable profile, without changing the
+lesson's source IDs. Through real IPC it plays e4 and c4, checks zero library
+content and evidence rows, injects a test-only node insert failure, retries
+Save as game and plays an unsaved e5. Restart must show an empty temporary
+board with Black orientation and only the saved three-node source in SQLite.
+Open its c4 occurrence and restart again: that exact source is selected.
+Returning to Temporary board starts at the root and never merges either tree.
+
+Manual demo in a disposable profile: launch with no game open. Try e2e5,
+then e2e4, Home and c2c4 by UCI or mouse. Confirm hypothesis labels and no
+engine evaluation; import/accounts remain expanded below. Save as game.
+The board remains temporary and a library entry appears. Play e7e5 without
+saving and restart: the temporary line is gone. Open the saved entry, choose
+c4 and restart: c4 is restored. Choose Temporary board to return to a clean
+starting position. Source-only Stockfish/coach actions require explicit
+save/open; the notice explains this limitation in RU/EN.
+
+This gate is implementation/regression acceptance, not owner usability
+acceptance. UX.3 remains dependent on actual owner observation.
+
 ## UX.2.5.1 · Temporary board Rust facade
 
 Owning modules: `game-library` (session-local legal tree) and `adapters`

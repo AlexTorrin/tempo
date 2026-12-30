@@ -479,6 +479,33 @@ export function Playback({ model: m }: { model: Model }) {
   );
 }
 
+function PositionPrompt({
+  model: m,
+  view,
+}: {
+  model: Model;
+  view?: LibraryReply["board"]["view"];
+}) {
+  if (!view) return null;
+  if (view.temporary) return <p>{text.saveBeforeAnalysis}</p>;
+  return (
+    <>
+      <button
+        onClick={(event) =>
+          void m.ask(
+            { Explain: { english: document.documentElement.lang === "en" } },
+            t.explain,
+            event.currentTarget,
+          )
+        }
+      >
+        {t.explain}
+      </button>
+      <p>{t.hint}</p>
+    </>
+  );
+}
+
 export function Coach({
   model: m,
   reply,
@@ -514,26 +541,7 @@ export function Coach({
         ) : (
           <p>{t.connect}</p>
         )}
-        {reply.board?.view && (
-          <>
-            <button
-              onClick={(event) =>
-                void m.ask(
-                  {
-                    Explain: {
-                      english: document.documentElement.lang === "en",
-                    },
-                  },
-                  t.explain,
-                  event.currentTarget,
-                )
-              }
-            >
-              {t.explain}
-            </button>
-            <p>{t.hint}</p>
-          </>
-        )}
+        <PositionPrompt model={m} view={reply.board?.view} />
       </fieldset>
       <History model={m} />
       <Examples model={m} />

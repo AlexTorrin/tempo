@@ -26,7 +26,11 @@ mod tools;
 pub use tools::Coach;
 mod workspace;
 
-pub struct Library(sqlx::SqlitePool, tokio::sync::Mutex<()>);
+pub struct Library(
+    sqlx::SqlitePool,
+    tokio::sync::Mutex<()>,
+    tokio::sync::Mutex<temporary::Session>,
+);
 
 pub struct Summary {
     pub revision: i64,
@@ -49,7 +53,11 @@ impl Library {
             .connect_with(options)
             .await?;
         sqlx::migrate!().run(&pool).await?;
-        Ok(Self(pool, tokio::sync::Mutex::new(())))
+        Ok(Self(
+            pool,
+            tokio::sync::Mutex::new(()),
+            tokio::sync::Mutex::new(temporary::Session::default()),
+        ))
     }
 
     pub async fn close(self) {
@@ -89,7 +97,7 @@ mod tests {
             .fetch_one(&library.0)
             .await
             .unwrap();
-        assert_eq!(version, 14);
+        assert_eq!(version, 15);
         sqlx::query("UPDATE _sqlx_migrations SET checksum=x'00' WHERE version=1")
             .execute(&library.0)
             .await

@@ -469,3 +469,64 @@ with tempfile.TemporaryDirectory() as profile:
             memory_after_restart(process, exports)
         finally:
             process.terminate()
+
+# Separate disposable profile: do not change the existing lesson's source IDs.
+with tempfile.TemporaryDirectory() as profile:
+    env = dict(os.environ, XDG_DATA_HOME=profile, XDG_CONFIG_HOME=profile,
+               XDG_CACHE_HOME=profile, GDK_BACKEND="x11", GTK_MODULES="gail:atk-bridge")
+    database = Path(profile) / "app.tempo.chess" / "tempo.sqlite3"
+    with subprocess.Popen([binary], env=env) as process:
+        try:
+            wait_for(process, named("Временная доска"))
+            submit(process, "e2e5", "Нелегальный ход. Доска",
+                   "Ход в UCI (e2e4, e7e8n)", "Сделать пробный ход")
+            submit(process, "e2e4", "1 · e4 · Гипотеза",
+                   "Ход в UCI (e2e4, e7e8n)", "Сделать пробный ход")
+            click(process, "Начальная позиция")
+            submit(process, "c2c4", "1 · c4 · Гипотеза",
+                   "Ход в UCI (e2e4, e7e8n)", "Сделать пробный ход")
+            click(process, "Перевернуть доску")
+            with sqlite3.connect(database) as db:
+                for table in ("imports", "games", "records", "nodes", "positions", "engine_runs", "quick_jobs"):
+                    assert db.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
+                db.execute("""CREATE TRIGGER fail_default_save BEFORE INSERT ON nodes
+                    BEGIN SELECT RAISE(ABORT,'default save failure'); END""")
+            click(process, "Сохранить как партию")
+            wait_for(process, named("Не удалось сохранить вариант"))
+            wait_for(process, named("1 · c4 · Гипотеза"))
+            with sqlite3.connect(database) as db:
+                assert db.execute("SELECT count(*) FROM imports").fetchone() == (0,)
+                db.execute("DROP TRIGGER fail_default_save")
+            click(process, "Сохранить как партию")
+            wait_for(process, named("Сохранено в библиотеке"))
+            submit(process, "e7e5", "2 · e5 · Гипотеза",
+                   "Ход в UCI (e2e4, e7e8n)", "Сделать пробный ход")
+            print("Native default: legal branches, zero pre-save content, failed save rollback and explicit retry")
+        finally:
+            process.terminate()
+    with subprocess.Popen([binary], env=env) as process:
+        try:
+            wait_for(process, named("Временная доска"))
+            wait_for(process, named("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"))
+            wait_for(process, named("Чёрные снизу"))
+            with sqlite3.connect(database) as db:
+                assert db.execute("SELECT count(*) FROM games").fetchone() == (1,)
+                assert db.execute("SELECT count(*) FROM nodes").fetchone() == (3,)
+                assert db.execute("SELECT count(*) FROM nodes WHERE san='e5'").fetchone() == (0,)
+                assert db.execute("SELECT count(*) FROM engine_runs").fetchone() == (0,)
+                assert db.execute("SELECT default_board FROM workspace").fetchone() == (1,)
+            click(process, "Открыть #1")
+            click(process, "1 · c4 · Из PGN")
+            wait_for(process, named("2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1"))
+        finally:
+            process.terminate()
+    with subprocess.Popen([binary], env=env) as process:
+        try:
+            wait_for(process, named("2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1"))
+            with sqlite3.connect(database) as db:
+                assert db.execute("SELECT default_board FROM workspace").fetchone() == (0,)
+            click(process, "Временная доска")
+            wait_for(process, named("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"))
+            print("Native default: unsaved e5 discarded, default orientation and selected c4 source restored across restarts")
+        finally:
+            process.terminate()

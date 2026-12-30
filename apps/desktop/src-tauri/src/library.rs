@@ -44,6 +44,9 @@ pub struct LibraryRequest {
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub enum LibraryAction {
+    SaveTemporary {
+        board: String,
+    },
     Accounts(AccountAction),
     Backup,
     ListBackups,
@@ -121,6 +124,8 @@ pub struct GameEntry {
 
 #[derive(Serialize, TS, Debug, PartialEq)]
 pub enum Notice {
+    TemporarySaved,
+    TemporarySaveFailed,
     BackupFailed,
     BackupCreated,
     RestoreFailed,
@@ -248,6 +253,20 @@ async fn action(
     backups: &mut Vec<String>,
 ) -> Result<(Notice, Option<String>), ()> {
     match &input.action {
+        Some(LibraryAction::SaveTemporary { board }) => {
+            let result = db
+                .save_current_temporary(number(board)?, number(&input.revision)?)
+                .await;
+            let notice = match result {
+                Ok(adapters::TemporarySave::Saved { .. }) => Notice::TemporarySaved,
+                Ok(
+                    adapters::TemporarySave::Conflict { .. }
+                    | adapters::TemporarySave::Invalid(game_library::TemporaryError::Conflict),
+                ) => Notice::Conflict,
+                _ => Notice::TemporarySaveFailed,
+            };
+            Ok((notice, None))
+        }
         None | Some(LibraryAction::Accounts(_)) => Ok((Notice::Ready, None)),
         Some(LibraryAction::Backup) => match db.backup().await {
             Ok(name) => {

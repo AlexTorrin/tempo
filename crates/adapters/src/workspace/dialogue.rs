@@ -182,6 +182,7 @@ async fn resume(db: &mut Db, head: i64, revision: i64) -> Result<BoardView, Erro
         record: Some(row.try_get("record_id")?),
         node: Some(node),
         black: row.try_get("black")?,
+        default_board: false,
     };
     save_cursor(db, &mut cursor).await?;
     let view = checked_view(db, &cursor).await?;

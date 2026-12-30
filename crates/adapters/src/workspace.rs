@@ -39,6 +39,7 @@ async fn open(
         cursor.node = Some(root(db, selected).await?);
         cursor.record = Some(selected);
     }
+    cursor.default_board = false;
     Ok(BoardNotice::Ready)
 }
 
@@ -120,6 +121,8 @@ async fn apply(
         return Ok(BoardNotice::Missing);
     };
     match action {
+        BoardAction::Default => cursor.default_board = true,
+        BoardAction::SelectTemporary(_) => return Ok(BoardNotice::Missing),
         BoardAction::Select(target) => {
             if node(db, record, target).await?.is_none() {
                 return Ok(BoardNotice::Missing);
@@ -151,35 +154,66 @@ async fn apply(
 async fn save_cursor(db: &mut Db, cursor: &mut Cursor) -> Result<(), Error> {
     cursor.revision = cursor.revision.checked_add(1).ok_or_else(corrupt)?;
     let (source, review) = parts(cursor.node);
-    query("UPDATE workspace SET revision=?,record_id=?,source_node=?,review_node=?,black=? WHERE id=1")
-        .bind(cursor.revision).bind(cursor.record).bind(source).bind(review).bind(cursor.black)
+    query("UPDATE workspace SET revision=?,record_id=?,source_node=?,review_node=?,black=?,default_board=? WHERE id=1")
+        .bind(cursor.revision).bind(cursor.record).bind(source).bind(review).bind(cursor.black).bind(cursor.default_board)
         .execute(db).await?;
     Ok(())
+}
+
+async fn apply_staged(
+    db: &mut Db,
+    cursor: &mut Cursor,
+    staged: &mut crate::temporary::Session,
+    expected: i64,
+    action: BoardAction,
+) -> Result<BoardNotice, Error> {
+    if expected != cursor.revision {
+        return Ok(BoardNotice::Conflict);
+    }
+    let notice = match action {
+        BoardAction::Default => {
+            cursor.default_board = true;
+            BoardNotice::Ready
+        }
+        BoardAction::Open { game, record } => open(db, cursor, game, record).await?,
+        other if cursor.default_board => {
+            let notice = staged.apply(other);
+            cursor.black = staged.board.view().black;
+            notice
+        }
+        other => apply(db, cursor, other).await?,
+    };
+    if notice == BoardNotice::Ready {
+        save_cursor(db, cursor).await?;
+    }
+    Ok(notice)
 }
 
 impl WorkspaceStore for Library {
     type Error = Error;
 
     async fn workspace(&self, change: Option<(i64, BoardAction)>) -> Result<BoardState, Error> {
+        let mut session = self.2.lock().await;
         let mut tx = if change.is_some() {
             self.0.begin_with("BEGIN IMMEDIATE").await?
         } else {
             self.0.begin().await?
         };
         let mut cursor = Cursor::read(&mut tx).await?;
+        let mut staged = session.at(cursor.revision, cursor.black);
         let mut notice = BoardNotice::Ready;
         if let Some((expected, action)) = change {
-            notice = if expected == cursor.revision {
-                apply(&mut tx, &mut cursor, action).await?
-            } else {
-                BoardNotice::Conflict
-            };
-            if notice == BoardNotice::Ready {
-                save_cursor(&mut tx, &mut cursor).await?;
-            }
+            notice = apply_staged(&mut tx, &mut cursor, &mut staged, expected, action).await?;
         }
-        let state = board_state(&mut tx, &cursor, notice).await?;
+        let mut state = board_state(&mut tx, &cursor, notice).await?;
+        if cursor.default_board {
+            state.temporary = Some(staged.board.view());
+        } else {
+            staged = Default::default();
+        }
         tx.commit().await?;
+        staged.revision = cursor.default_board.then_some(cursor.revision);
+        *session = staged;
         Ok(state)
     }
 }
@@ -208,6 +242,7 @@ impl Library {
         .await?;
         cursor.record = Some(record);
         cursor.node = Some(NodeRef::Source(node));
+        cursor.default_board = false;
         let view = read::view(&mut tx, &cursor).await?.ok_or_else(corrupt)?;
         view.replay().ok_or_else(corrupt)?;
         save_cursor(&mut tx, &mut cursor).await?;
@@ -225,6 +260,7 @@ async fn board_state(
         revision: cursor.revision,
         notice,
         view: read::view(db, cursor).await?,
+        temporary: None,
     })
 }
 
@@ -234,7 +270,10 @@ pub(crate) async fn current(db: &mut Db) -> Result<BoardState, Error> {
 }
 
 pub(crate) async fn validate_cursor(db: &mut Db) -> Result<(), Error> {
-    current(db).await?;
+    let mut cursor = Cursor::read(db).await?;
+    // Validate the remembered source even while the default board is selected.
+    cursor.default_board = false;
+    read::view(db, &cursor).await?;
     Ok(())
 }
 
@@ -264,6 +303,7 @@ pub(crate) async fn select_source(
             revision: cursor.revision,
             notice,
             view: None,
+            temporary: None,
         });
     }
     save_cursor(db, &mut cursor).await?;
@@ -271,5 +311,6 @@ pub(crate) async fn select_source(
         revision: cursor.revision,
         notice,
         view: read::view(db, &cursor).await?,
+        temporary: None,
     })
 }

@@ -18,18 +18,20 @@ pub(super) struct Cursor {
     pub record: Option<i64>,
     pub node: Option<NodeRef>,
     pub black: bool,
+    pub default_board: bool,
 }
 
 impl Cursor {
     pub async fn read(db: &mut Db) -> Result<Self, Error> {
-        let (revision, record, source, review, black): (
+        let (revision, record, source, review, black, default_board): (
             i64,
             Option<i64>,
             Option<i64>,
             Option<i64>,
             bool,
+            bool,
         ) = query_as(
-            "SELECT revision,record_id,source_node,review_node,black FROM workspace WHERE id=1",
+            "SELECT revision,record_id,source_node,review_node,black,default_board FROM workspace WHERE id=1",
         )
         .fetch_one(db)
         .await?;
@@ -37,6 +39,7 @@ impl Cursor {
             revision,
             record,
             black,
+            default_board,
             node: source
                 .map(NodeRef::Source)
                 .or_else(|| review.map(NodeRef::Hypothesis)),
@@ -143,6 +146,9 @@ pub(super) async fn children(
 }
 
 pub(super) async fn view(db: &mut Db, cursor: &Cursor) -> Result<Option<BoardView>, Error> {
+    if cursor.default_board {
+        return Ok(None);
+    }
     let (Some(record), Some(key)) = (cursor.record, cursor.node) else {
         return Ok(None);
     };

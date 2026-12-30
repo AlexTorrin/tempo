@@ -1,0 +1,257 @@
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
+import { rootView } from "./fixtures/workspace";
+import { compactLayout } from "./fixtures/layout";
+import type { WorkspaceView } from "../src/shared/ipc";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+compactLayout();
+const { App } = await import("../src/app/App");
+beforeEach(() => {
+  const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+  bounds.mockReturnValue(new DOMRect(100, 100, 320, 320));
+  return () => bounds.mockRestore();
+});
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+const temporary: WorkspaceView = {
+  ...rootView,
+  temporary: true,
+  revision: "0",
+  game: "",
+  record: "",
+  label: "",
+  comments: "",
+  node: "t:0",
+  path: [{ node: "t:0", ply: 0, san: null, hypothesis: false }],
+  children: [],
+};
+const moved: WorkspaceView = {
+  ...temporary,
+  revision: "1",
+  node: "t:1",
+  parent: "t:0",
+  fen: "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+  white: false,
+  legal: ["e7e5"],
+  path: [
+    ...temporary.path,
+    { node: "t:1", ply: 1, san: "e4", hypothesis: true },
+  ],
+};
+
+function reply(
+  args: unknown,
+  view: WorkspaceView,
+  notice = "Ready",
+  boardNotice = "Ready",
+) {
+  const { input } = args as { input: object };
+  return {
+    ...input,
+    revision: "0",
+    games: "0",
+    studies: "0",
+    notice,
+    rows: [],
+    entries: [],
+    collections: [],
+    next: null,
+    board: { revision: view.revision, notice: boardNotice, view },
+  };
+}
+
+test("default board submits Rust-guarded input, retains an illegal draft and labels temporary hypotheses", async () => {
+  const user = userEvent.setup();
+  vi.mocked(invoke)
+    .mockImplementationOnce((_, args) =>
+      Promise.resolve(reply(args, temporary)),
+    )
+    .mockImplementationOnce((_, args) =>
+      Promise.resolve(reply(args, temporary, "Ready", "Illegal")),
+    )
+    .mockImplementationOnce((_, args) => Promise.resolve(reply(args, moved)))
+    .mockImplementationOnce((_, args) =>
+      Promise.resolve(
+        reply(args, {
+          ...temporary,
+          revision: "2",
+          children: [moved.path[1]],
+        }),
+      ),
+    )
+    .mockImplementationOnce((_, args) =>
+      Promise.resolve(reply(args, { ...moved, revision: "3" })),
+    );
+  render(<App />);
+  await screen.findByRole("heading", { name: "Временная доска" });
+  expect(
+    screen
+      .getByRole("button", { name: "Сохранить как партию" })
+      .hasAttribute("disabled"),
+  ).toBe(true);
+  expect(screen.queryByText(/Источник #/)).toBeNull();
+  expect(screen.queryByText(/Настроить Stockfish/)).toBeNull();
+  expect(screen.getByLabelText("Оценка позиции").textContent).toContain(
+    "Нет оценки",
+  );
+  const input = screen.getByLabelText(/Ход в UCI/);
+  await user.type(input, "e2e5{Enter}");
+  await screen.findByText(/Нелегальный ход. Доска/);
+  expect((input as HTMLInputElement).value).toBe("e2e5");
+  await user.clear(input);
+  await user.type(input, "e2e4{Enter}");
+  const list = screen.getByRole("region", { name: "Ходы" });
+  await within(list).findByRole("button", { name: "1 · e4 · Гипотеза" });
+  expect(
+    screen
+      .getByRole("button", { name: "Сохранить как партию" })
+      .hasAttribute("disabled"),
+  ).toBe(false);
+  const board = screen.getByRole("region", { name: "Доска партии" });
+  board.focus();
+  await user.keyboard("{Home}");
+  await user.click(
+    await within(list).findByRole("button", { name: "1 · e4 · Гипотеза" }),
+  );
+  expect(vi.mocked(invoke).mock.calls.at(-1)?.[1]).toMatchObject({
+    input: { board: { revision: "2", action: { Select: { node: "t:1" } } } },
+  });
+  expect(
+    vi
+      .mocked(invoke)
+      .mock.calls.every(([command]) => command === "local_library"),
+  ).toBe(true);
+});
+
+test("explicit save failure retains the line and retries only on request without opening a source", async () => {
+  const user = userEvent.setup();
+  vi.mocked(invoke)
+    .mockImplementationOnce((_, args) => Promise.resolve(reply(args, moved)))
+    .mockImplementationOnce((_, args) =>
+      Promise.resolve(reply(args, moved, "TemporarySaveFailed")),
+    )
+    .mockImplementationOnce((_, args) =>
+      Promise.resolve({
+        ...reply(args, moved, "TemporarySaved"),
+        revision: "1",
+        games: "1",
+      }),
+    );
+  render(<App />);
+  const save = await screen.findByRole("button", {
+    name: "Сохранить как партию",
+  });
+  await user.click(save);
+  await screen.findByText(/Не удалось сохранить вариант/);
+  screen.getByText(moved.fen);
+  expect(vi.mocked(invoke).mock.calls).toHaveLength(2);
+  expect(vi.mocked(invoke).mock.calls[1][1]).toMatchObject({
+    input: {
+      revision: "0",
+      action: { SaveTemporary: { board: "1" } },
+      board: null,
+      source: null,
+    },
+  });
+  await user.click(save);
+  await screen.findByText(/Сохранено в библиотеке/);
+  screen.getByRole("heading", { name: "Временная доска" });
+  screen.getByText(moved.fen);
+  expect(vi.mocked(invoke).mock.calls).toHaveLength(3);
+  expect(screen.getByLabelText("Оценка позиции").textContent).toContain(
+    "Нет оценки",
+  );
+});
+
+test("a late source reply cannot replace the default selection", async () => {
+  const user = userEvent.setup();
+  let resolveSearch: (value: unknown) => void = () => undefined;
+  let searchArgs: unknown;
+  vi.mocked(invoke)
+    .mockImplementationOnce((_, args) => Promise.resolve(reply(args, rootView)))
+    .mockImplementationOnce((_, args) => {
+      searchArgs = args;
+      return new Promise((resolve) => {
+        resolveSearch = resolve;
+      });
+    })
+    .mockImplementationOnce((_, args) =>
+      Promise.resolve(
+        reply(args, {
+          ...temporary,
+          revision: "2",
+        }),
+      ),
+    );
+  render(<App />);
+  await screen.findByText(rootView.fen);
+  await user.click(screen.getByRole("button", { name: "Найти" }));
+  await user.click(screen.getByRole("button", { name: "Временная доска" }));
+  await screen.findByRole("heading", { name: "Временная доска" });
+  await act(async () => {
+    resolveSearch(reply(searchArgs, rootView));
+    await Promise.resolve();
+  });
+  screen.getByRole("heading", { name: "Временная доска" });
+  expect(
+    screen.queryByRole("button", { name: "Предыдущий источник" }),
+  ).toBeNull();
+  expect(vi.mocked(invoke).mock.calls[2][1]).toMatchObject({
+    input: { board: { revision: "1", action: "Default" } },
+  });
+});
+
+test("temporary mode keeps coach history and explicit source opening without offering a position explanation", async () => {
+  const user = userEvent.setup();
+  let opened = false;
+  vi.mocked(invoke).mockImplementation((command, args) => {
+    const { input } = args as { input: { action: string } };
+    if (command === "local_library")
+      return Promise.resolve({
+        ...reply(args, opened ? { ...rootView, revision: "2" } : moved),
+        accounts: [
+          {
+            id: "1",
+            site: "Lichess",
+            username: "Alice",
+            minutes: null,
+            white: "0",
+            black: "1",
+          },
+        ],
+      });
+    if (input.action === "History")
+      return Promise.resolve({
+        ...input,
+        events: [],
+        result: "History",
+        archive: { List: [] },
+      });
+    opened = true;
+    return Promise.resolve({
+      ...input,
+      events: [],
+      result: { Opened: { revision: "2", white: false, utc: "1767268800" } },
+    });
+  });
+  render(<App />);
+  await screen.findByRole("heading", { name: "Временная доска" });
+  expect(
+    screen.queryByRole("button", { name: "Покажи проверенный вариант" }),
+  ).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Сохранённые диалоги" }));
+  await screen.findByText("Сохранённых диалогов пока нет.");
+  await user.click(
+    screen.getByRole("button", {
+      name: "Открой моё последнее поражение в рапиде",
+    }),
+  );
+  await screen.findByRole("heading", { name: "Доска партии #1" });
+  screen.getByRole("button", { name: "Покажи проверенный вариант" });
+});

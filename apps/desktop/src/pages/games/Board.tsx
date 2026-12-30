@@ -17,6 +17,7 @@ import { coach as t, text } from "../../shared/i18n";
 interface Model {
   analysis?: boolean;
   coachPanel?: React.ReactNode;
+  secondaryActions?: React.ReactNode;
   coach: ReturnType<typeof useCoach>;
   state: WorkspaceReply;
   pending: boolean;
@@ -85,6 +86,7 @@ function Rail({
 }
 
 function Source({ view, act }: { view: WorkspaceView; act: Model["act"] }) {
+  if (view.temporary) return <p>{text.defaultHelp}</p>;
   return (
     <div className="formats">
       <p>
@@ -337,7 +339,11 @@ function CurrentPosition({
     <>
       <p role="status">
         {view.path.at(-1)?.san ?? text.firstPosition} ·{" "}
-        {view.path.at(-1)?.hypothesis ? text.hypothesis : text.importedLine}
+        {view.temporary
+          ? text.defaultBoard
+          : view.path.at(-1)?.hypothesis
+            ? text.hypothesis
+            : text.importedLine}
       </p>
       <Position
         key={view.revision}
@@ -388,9 +394,49 @@ function EmptyBoard({
   );
 }
 
+function Heading({
+  view,
+  disabled,
+  guided,
+  act,
+}: {
+  view: WorkspaceView;
+  disabled: boolean;
+  guided: boolean;
+  act: Model["act"];
+}) {
+  return (
+    <div className="board-heading">
+      <h2>
+        {view.temporary
+          ? text.defaultBoard
+          : `${text.boardWorkspace} #${view.game}`}
+      </h2>
+      {!guided && (
+        <div className="formats">
+          {!view.temporary && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => act("Default")}
+            >
+              {text.defaultBoard}
+            </button>
+          )}
+          <button type="button" disabled={disabled} onClick={() => act("Flip")}>
+            <ArrowDownUp aria-hidden />
+            {text.flipBoard}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Board({
   analysis,
   coachPanel,
+  secondaryActions,
   state,
   pending,
   unavailable,
@@ -421,21 +467,12 @@ export function Board({
       }}
     >
       <div className="board-column">
-        <div className="board-heading">
-          <h2>
-            {text.boardWorkspace} #{view.game}
-          </h2>
-          {!coach.lesson && (
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => act("Flip")}
-            >
-              <ArrowDownUp aria-hidden />
-              {text.flipBoard}
-            </button>
-          )}
-        </div>
+        <Heading
+          view={view}
+          disabled={disabled}
+          guided={!!coach.lesson}
+          act={act}
+        />
         {coach.lesson ? (
           <Guided view={view} coach={coach} question={coach.lesson} />
         ) : (
@@ -453,12 +490,13 @@ export function Board({
               </div>
             )}
             <CurrentPosition
-              result={evidence.result}
+              result={view.temporary ? null : evidence.result}
               coach={coach}
               view={view}
               disabled={disabled}
               act={act}
             />
+            {secondaryActions}
             <p className="board-instructions">
               <Keyboard aria-hidden size={18} />
               {text.boardInstructions}
@@ -476,7 +514,11 @@ export function Board({
           disabled={disabled}
           act={act}
           top={
-            <div id="mode-analysis" tabIndex={-1} hidden={!analysis}>
+            <div
+              id="mode-analysis"
+              tabIndex={-1}
+              hidden={!analysis || view.temporary}
+            >
               <Analysis
                 {...evidence}
                 guided={!!coach.lesson}

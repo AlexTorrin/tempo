@@ -2,6 +2,7 @@ import type { WorkspaceView } from "../../src/shared/ipc";
 
 const rootFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 export const rootView: WorkspaceView = {
+  temporary: false,
   revision: "1",
   game: "1",
   record: "1",
@@ -72,6 +73,7 @@ export function installWorkspaceBridge() {
             ...(state.trial ? [step("h:1", "c4", 1)] : []),
           ];
     return {
+      temporary: false,
       revision: String(state.revision),
       game: state.game,
       record: state.game,
@@ -128,6 +130,7 @@ export function installWorkspaceBridge() {
       Flip: () => {
         current.black = !current.black;
       },
+      Default: first,
       Back: first,
       First: first,
       Forward: () => {

@@ -34,6 +34,8 @@ impl NodeRef {
 
 #[derive(Debug)]
 pub enum BoardAction {
+    Default,
+    SelectTemporary(usize),
     Open { game: i64, record: Option<i64> },
     Select(NodeRef),
     Back,
@@ -137,6 +139,7 @@ pub struct BoardState {
     pub revision: i64,
     pub notice: BoardNotice,
     pub view: Option<BoardView>,
+    pub temporary: Option<crate::TemporaryView>,
 }
 
 pub trait WorkspaceStore {

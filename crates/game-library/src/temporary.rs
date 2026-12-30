@@ -39,6 +39,7 @@ pub struct TemporaryView {
     pub children: Vec<TemporaryStep>,
 }
 
+#[derive(Clone)]
 struct Node {
     parent: Option<usize>,
     children: Vec<usize>,
@@ -50,6 +51,7 @@ struct Node {
 
 /// The desktop host owns one instance per workspace session. Dropping it
 /// discards every unsaved move; this type has no persistence or transport.
+#[derive(Clone)]
 pub struct TemporaryBoard {
     nodes: Vec<Node>,
     current: usize,

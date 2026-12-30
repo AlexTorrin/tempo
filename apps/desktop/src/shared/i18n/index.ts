@@ -2,6 +2,16 @@ export { memories } from "./memories";
 export { models } from "./models";
 export { coach } from "./coach";
 const en = {
+  defaultBoard: "Temporary board",
+  defaultHelp:
+    "Unsaved hypotheses stay in this app session only. Restarting or opening a source discards them. Save all branches explicitly to keep them.",
+  saveTemporary: "Save as game",
+  TemporarySaved:
+    "Saved in the library. Open the saved game below to analyze it or use the coach. Later temporary moves are not saved automatically.",
+  TemporarySaveFailed:
+    "Could not save this line. Moves are retained. Check disk space and retry.",
+  saveBeforeAnalysis:
+    "Save as game and open it from the library to use Stockfish and the coach. No engine evaluation is available for this temporary line.",
   compareMove: "Compare move",
   closeDiff: "Close comparison",
   diffBoard: "Comparison board",
@@ -291,6 +301,16 @@ const en = {
 };
 
 const ru: Partial<typeof en> = {
+  defaultBoard: "Временная доска",
+  defaultHelp:
+    "Несохранённые гипотезы живут только в этом сеансе приложения. Перезапуск или открытие источника удаляет их. Чтобы оставить все ветки, сохраните их явно.",
+  saveTemporary: "Сохранить как партию",
+  TemporarySaved:
+    "Сохранено в библиотеке. Откройте сохранённую партию ниже для анализа и тренера. Последующие временные ходы не сохраняются автоматически.",
+  TemporarySaveFailed:
+    "Не удалось сохранить вариант. Ходы сохранены в сеансе. Проверьте место на диске и повторите.",
+  saveBeforeAnalysis:
+    "Сохраните как партию и откройте её из библиотеки для Stockfish и тренера. У временного варианта пока нет оценки движка.",
   compareMove: "Сравнить ход",
   closeDiff: "Закрыть сравнение",
   diffBoard: "Доска сравнения",

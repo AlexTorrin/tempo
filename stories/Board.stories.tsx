@@ -53,6 +53,40 @@ export const Conflict: Story = {
   },
 };
 export const Unavailable: Story = { args: { unavailable: true } };
+export const Temporary: Story = {
+  args: {
+    state: {
+      revision: "0",
+      notice: "Ready",
+      view: {
+        ...rootView,
+        temporary: true,
+        revision: "0",
+        game: "",
+        record: "",
+        label: "",
+        comments: "",
+        node: "t:0",
+        children: [],
+        path: [{ node: "t:0", ply: 0, san: null, hypothesis: false }],
+      },
+    },
+    coachPanel: (
+      <p>
+        Сохраните как партию и откройте её из библиотеки для Stockfish и
+        тренера.
+      </p>
+    ),
+  },
+};
+export const TemporaryDark: Story = {
+  ...Temporary,
+  parameters: { dark: true },
+};
+export const TemporaryNarrow: Story = {
+  ...Temporary,
+  decorators: Narrow.decorators,
+};
 export const Preview: Story = {
   args: {
     coach: {

@@ -167,6 +167,7 @@ async fn migration_connects_existing_accounts_and_reconnect_preserves_progress()
         DROP TABLE quick_jobs;
         DROP TABLE sync_jobs;
         ALTER TABLE accounts DROP COLUMN connected;
+        ALTER TABLE workspace DROP COLUMN default_board;
         DELETE FROM _sqlx_migrations WHERE version>=8;
         INSERT INTO sync_cursors SELECT id,123,1 FROM accounts;",
     )

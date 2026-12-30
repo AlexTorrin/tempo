@@ -16,7 +16,7 @@ impl Library {
             "SELECT r.tags,g.root_fen,g.result,
              CASE WHEN ? AND i.format='pgn' THEN substr(i.raw,r.byte_start+1,r.byte_len) END
              FROM workspace w JOIN records r ON r.id=w.record_id JOIN imports i ON i.id=r.import_id
-             JOIN games g ON g.id=r.game_id WHERE w.revision=? AND r.id=?",
+              JOIN games g ON g.id=r.game_id WHERE w.revision=? AND r.id=? AND NOT w.default_board",
         )
         .bind(comments)
         .bind(revision)

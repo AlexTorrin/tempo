@@ -364,7 +364,7 @@ function SourceActions({ library: l }: { library: Model }) {
   const [name, setName] = useState("");
   const [comments, setComments] = useState(true);
   const view = l.reply?.board?.view;
-  if (!view) return null;
+  if (!view || view.temporary) return null;
   const { game, record, revision } = view;
   return (
     <form
@@ -529,6 +529,7 @@ function Workspace({
       {!l.reply?.board?.view && coach}
       {l.reply?.board && (
         <Board
+          secondaryActions={<TemporarySave library={l} />}
           coachPanel={coach}
           analysis={analysis}
           coach={l.coach}
@@ -603,5 +604,42 @@ export function Games({
         )}
       </div>
     </div>
+  );
+}
+
+function TemporarySave({ library: l }: { library: Model }) {
+  const view = l.reply?.board?.view;
+  if (!view?.temporary) return null;
+  return (
+    <section aria-label={text.saveTemporary}>
+      <button
+        type="button"
+        disabled={[
+          l.lanes.library.pending,
+          l.lanes.board.pending,
+          l.lanes.board.failure,
+          view.path.length + view.children.length <= 1,
+        ].some(Boolean)}
+        onClick={() => l.act({ SaveTemporary: { board: view.revision } })}
+      >
+        {text.saveTemporary}
+      </button>
+      <TemporaryFeedback notice={l.reply?.notice ?? "Ready"} />
+      {l.lanes.library.failure && <p role="alert">{l.lanes.library.failure}</p>}
+    </section>
+  );
+}
+
+function TemporaryFeedback({ notice }: Pick<LibraryReply, "notice">) {
+  if (
+    notice !== "TemporarySaved" &&
+    notice !== "TemporarySaveFailed" &&
+    notice !== "Conflict"
+  )
+    return null;
+  return (
+    <p role={notice === "TemporarySaved" ? "status" : "alert"}>
+      {text[notice]}
+    </p>
   );
 }

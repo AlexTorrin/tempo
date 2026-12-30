@@ -44,14 +44,21 @@ impl Library {
         import: &Import<'_>,
         expected: Option<i64>,
     ) -> Result<(Summary, Vec<Saved>), Error> {
+        self.save_guarded(import, expected, None).await
+    }
+
+    pub(crate) async fn save_guarded(
+        &self,
+        import: &Import<'_>,
+        expected: Option<i64>,
+        board: Option<i64>,
+    ) -> Result<(Summary, Vec<Saved>), Error> {
         // Serialize the lookup and insert, including across independent pools.
         let mut tx = self.0.begin_with("BEGIN IMMEDIATE").await?;
-        if let Some(revision) = expected {
+        if !guards_match(&mut tx, expected, board).await? {
             let current = summary(&mut tx).await?;
-            if revision != current.revision {
-                tx.rollback().await?;
-                return Ok((current, vec![]));
-            }
+            tx.rollback().await?;
+            return Ok((current, vec![]));
         }
         let raw = import.batch().source;
         let existing: Option<i64> = query_scalar(
@@ -91,6 +98,27 @@ impl Library {
         let current = summary(&mut tx).await?;
         tx.commit().await?;
         Ok((current, saved))
+    }
+}
+
+async fn guards_match(
+    db: &mut Db,
+    expected: Option<i64>,
+    board: Option<i64>,
+) -> Result<bool, Error> {
+    if let Some(board) = board {
+        let valid: bool =
+            query_scalar("SELECT revision=? AND default_board FROM workspace WHERE id=1")
+                .bind(board)
+                .fetch_one(&mut *db)
+                .await?;
+        if !valid {
+            return Ok(false);
+        }
+    }
+    match expected {
+        Some(revision) => Ok(summary(db).await?.revision == revision),
+        None => Ok(true),
     }
 }
 
