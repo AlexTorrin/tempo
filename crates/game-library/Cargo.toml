@@ -10,3 +10,4 @@ workspace = true
 [dependencies]
 chess-core = { version = "0.1.0", path = "../chess-core" }
 pgn-reader = "=0.30.0"
+time = { version = "0.3", features = ["parsing", "macros"] }

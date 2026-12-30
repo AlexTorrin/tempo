@@ -1,24 +1,176 @@
-use crate::Library;
-use game_library::{NodeRef, WorkspaceStore};
-use plugins::{BoardReader, Error, Node, Snapshot};
+use crate::{Library, store, workspace};
+use game_library::{BoardNotice, BoardState, NodeRef, Platform, WorkspaceStore};
+use plugins::{BoardReader, Error, GameTools, Loss, Node, Open, Snapshot};
+use sqlx::{SqliteConnection as Db, query_as};
+use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
 
 impl BoardReader for Library {
     async fn snapshot(&self, revision: i64) -> Result<Snapshot, Error> {
         let state = self.workspace(None).await.map_err(|_| Error::Unavailable)?;
-        if state.revision != revision {
-            return Err(Error::Stale);
-        }
-        let view = state.view.ok_or(Error::NoBoard)?;
-        let line = view.replay().ok_or(Error::InvalidResponse)?;
-        Ok(Snapshot {
-            revision: view.revision,
-            game_id: view.game,
-            record_id: view.record,
-            node: match view.node {
-                NodeRef::Source(id) => Node::Source(id),
-                NodeRef::Hypothesis(id) => Node::Hypothesis(id),
+        snapshot(state, revision)
+    }
+}
+
+fn snapshot(state: BoardState, revision: i64) -> Result<Snapshot, Error> {
+    if state.revision != revision || state.notice == BoardNotice::Conflict {
+        return Err(Error::Stale);
+    }
+    let view = state.view.ok_or(Error::NoBoard)?;
+    let line = view.replay().ok_or(Error::InvalidResponse)?;
+    Ok(Snapshot {
+        revision: view.revision,
+        game_id: view.game,
+        record_id: view.record,
+        node: match view.node {
+            NodeRef::Source(id) => Node::Source(id),
+            NodeRef::Hypothesis(id) => Node::Hypothesis(id),
+        },
+        fen: line.current().fen(),
+    })
+}
+
+fn unavailable(_: sqlx::Error) -> Error {
+    Error::Unavailable
+}
+
+async fn scope(db: &mut Db, account: Option<i64>) -> Result<(i64, Platform), Error> {
+    let rows: Vec<(i64, String)> = query_as(
+        "SELECT id,platform FROM accounts WHERE connected AND (? IS NULL OR id=?) LIMIT 2",
+    )
+    .bind(account)
+    .bind(account)
+    .fetch_all(db)
+    .await
+    .map_err(unavailable)?;
+    match rows.as_slice() {
+        [] => Err(Error::Denied),
+        [(id, site)] => Ok((
+            *id,
+            match site.as_str() {
+                "lichess" => Platform::Lichess,
+                "chess.com" => Platform::ChessCom,
+                _ => return Err(Error::InvalidResponse),
             },
-            fen: line.current().fen(),
-        })
+        )),
+        _ => Err(Error::AmbiguousScope),
+    }
+}
+
+type Candidate = (
+    i64,
+    bool,
+    i64,
+    i64,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
+
+async fn latest(db: &mut Db, account_id: i64, site: Platform) -> Result<Option<Loss>, Error> {
+    let library_revision = store::summary(db).await.map_err(unavailable)?.revision;
+    let mut after = 0;
+    let mut best: Option<Loss> = None;
+    loop {
+        let page: Vec<Candidate> = query_as(
+            "SELECT p.game_id,p.is_white,r.id,n.id,json_extract(r.tags,'$.TimeControl'),
+                    json_extract(r.tags,'$.UTCDate'),json_extract(r.tags,'$.UTCTime')
+             FROM account_games p JOIN games g ON g.id=p.game_id
+             LEFT JOIN records r ON r.id=(SELECT min(id) FROM records WHERE game_id=p.game_id)
+             LEFT JOIN nodes n ON n.record_id=r.id AND n.parent IS NULL
+             WHERE p.account_id=? AND p.game_id>? AND g.result=CASE p.is_white WHEN 1 THEN '0-1' ELSE '1-0' END
+             ORDER BY p.game_id LIMIT 128"
+        ).bind(account_id).bind(after).fetch_all(&mut *db).await.map_err(unavailable)?;
+        if page.is_empty() {
+            return Ok(best);
+        }
+        for (game_id, is_white, record_id, root_id, control, date, clock) in page {
+            after = game_id;
+            if !control
+                .and_then(|c| site.rapid(&c))
+                .ok_or(Error::IncompleteMetadata)?
+            {
+                continue;
+            }
+            let started_utc = date
+                .zip(clock)
+                .and_then(|(d, c)| Platform::start_utc(&d, &c))
+                .ok_or(Error::IncompleteMetadata)?;
+            if best
+                .as_ref()
+                .is_none_or(|b| (started_utc, game_id) > (b.started_utc, b.game_id))
+            {
+                best = Some(Loss {
+                    account_id,
+                    is_white,
+                    started_utc,
+                    game_id,
+                    record_id,
+                    root_id,
+                    library_revision,
+                });
+            }
+        }
+    }
+}
+
+async fn stage(db: &mut Db, loss: &Loss, target: &Open) -> Result<Snapshot, Error> {
+    if store::summary(db).await.map_err(unavailable)?.revision != loss.library_revision {
+        return Err(Error::Stale);
+    }
+    let state = workspace::select_source(
+        db,
+        target.revision,
+        target.game_id,
+        target.record_id,
+        target.source_node_id,
+    )
+    .await
+    .map_err(unavailable)?;
+    if state.notice == BoardNotice::Missing {
+        return Err(Error::MissingSource);
+    }
+    snapshot(
+        state,
+        target
+            .revision
+            .checked_add(1)
+            .ok_or(Error::InvalidArguments)?,
+    )
+}
+
+impl GameTools for Library {
+    async fn last_loss(&self, account: Option<i64>) -> Result<Option<Loss>, Error> {
+        let mut tx = self.0.begin().await.map_err(unavailable)?;
+        let (id, site) = scope(&mut tx, account).await?;
+        let result = latest(&mut tx, id, site).await?;
+        tx.commit().await.map_err(unavailable)?;
+        Ok(result)
+    }
+
+    async fn open_source(
+        &self,
+        loss: &Loss,
+        target: &Open,
+        deadline: Instant,
+        stop: &CancellationToken,
+    ) -> Result<Snapshot, Error> {
+        let prepare = async {
+            let mut tx = self
+                .0
+                .begin_with("BEGIN IMMEDIATE")
+                .await
+                .map_err(unavailable)?;
+            let result = stage(&mut tx, loss, target).await?;
+            Ok::<_, Error>((tx, result))
+        };
+        let (tx, result) = tokio::select! {
+            biased;
+            _ = stop.cancelled() => return Err(Error::Cancelled),
+            _ = tokio::time::sleep_until(deadline) => return Err(Error::Timeout),
+            result = prepare => result?,
+        };
+        tx.commit().await.map_err(unavailable)?;
+        Ok(result)
     }
 }

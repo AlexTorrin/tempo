@@ -147,6 +147,15 @@ async fn apply(
     Ok(BoardNotice::Ready)
 }
 
+async fn save_cursor(db: &mut Db, cursor: &mut Cursor) -> Result<(), Error> {
+    cursor.revision = cursor.revision.checked_add(1).ok_or_else(corrupt)?;
+    let (source, review) = parts(cursor.node);
+    query("UPDATE workspace SET revision=?,record_id=?,source_node=?,review_node=?,black=? WHERE id=1")
+        .bind(cursor.revision).bind(cursor.record).bind(source).bind(review).bind(cursor.black)
+        .execute(db).await?;
+    Ok(())
+}
+
 impl WorkspaceStore for Library {
     type Error = Error;
 
@@ -165,11 +174,7 @@ impl WorkspaceStore for Library {
                 BoardNotice::Conflict
             };
             if notice == BoardNotice::Ready {
-                cursor.revision = cursor.revision.checked_add(1).ok_or_else(corrupt)?;
-                let (source, review) = parts(cursor.node);
-                query("UPDATE workspace SET revision=?,record_id=?,source_node=?,review_node=?,black=? WHERE id=1")
-                    .bind(cursor.revision).bind(cursor.record).bind(source).bind(review).bind(cursor.black)
-                    .execute(&mut *tx).await?;
+                save_cursor(&mut tx, &mut cursor).await?;
             }
         }
         let view = read::view(&mut tx, &cursor).await?;
@@ -186,4 +191,40 @@ pub(crate) async fn validate_cursor(db: &mut Db) -> Result<(), Error> {
     let cursor = Cursor::read(db).await?;
     read::view(db, &cursor).await?;
     Ok(())
+}
+
+/// Stage an exact source selection in the caller's write transaction.
+pub(crate) async fn select_source(
+    db: &mut Db,
+    expected: i64,
+    game: i64,
+    record: i64,
+    source: i64,
+) -> Result<BoardState, Error> {
+    let mut cursor = Cursor::read(db).await?;
+    let notice = if cursor.revision != expected {
+        BoardNotice::Conflict
+    } else if open(db, &mut cursor, game, Some(record)).await? != BoardNotice::Ready {
+        BoardNotice::Missing
+    } else {
+        apply(
+            db,
+            &mut cursor,
+            BoardAction::Select(NodeRef::Source(source)),
+        )
+        .await?
+    };
+    if notice != BoardNotice::Ready {
+        return Ok(BoardState {
+            revision: cursor.revision,
+            notice,
+            view: None,
+        });
+    }
+    save_cursor(db, &mut cursor).await?;
+    Ok(BoardState {
+        revision: cursor.revision,
+        notice,
+        view: read::view(db, &cursor).await?,
+    })
 }

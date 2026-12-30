@@ -4,14 +4,20 @@ Build-time registration. Tool manifests declare stable namespaced ID, version, i
 | Tool | Required input | Result |
 |---|---|---|
 | board.snapshot | revision | game, source record, typed node, revision and canonical FEN |
-| games.search | account scope, filters, cursor | IDs, summaries, next cursor |
-| board.open | gameId, nodeId, revision | authoritative snapshot |
+| games.search | host account scope, filters, cursor where applicable | IDs, summaries, next cursor where applicable |
+| board.open | host selection, gameId, recordId, sourceNodeId, revision | authoritative snapshot |
 | analysis.compare | nodeId, legal candidate, budget | jobId or evidence IDs |
 | knowledge.diff | nodeId, childId | facts and witnesses |
 | board.annotate | snapshotId, factIds, lineIds | overlay ID |
 | board.play | snapshotId, lineId, step count | preview cursor |
 | lesson.await_move | snapshotId, exerciseId | durable wait token |
 | notes.save | nodeId, text, idempotency key | note ID |
+
+04B.2 implements `games.search` with `{"filter":"lastRapidLoss"}`.
+The host supplies an account ID or requests unambiguous resolution. This
+filter returns one summary or null without pagination. Retain the selection
+in the host session for `board.open`; use `rootId` as `sourceNodeId` to
+open the initial position. See ADR 0031 for metadata and revision rules.
 
 Example UI payload
 ```json

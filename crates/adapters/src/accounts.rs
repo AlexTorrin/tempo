@@ -3,6 +3,7 @@ use game_library::Platform;
 use sqlx::{Error, query, query_as};
 
 pub struct Account {
+    pub id: i64,
     pub platform: Platform,
     pub username: String,
     pub white: i64,
@@ -12,8 +13,8 @@ pub struct Account {
 
 impl Library {
     pub async fn accounts(&self) -> Result<Vec<Account>, Error> {
-        let rows: Vec<(String, String, i64, i64, Option<i64>)> = query_as(
-            "SELECT a.platform,a.username,count(*) FILTER(WHERE is_white=1),
+        let rows: Vec<(i64, String, String, i64, i64, Option<i64>)> = query_as(
+            "SELECT a.id,a.platform,a.username,count(*) FILTER(WHERE is_white=1),
              count(*) FILTER(WHERE is_white=0),j.minutes FROM accounts a
              LEFT JOIN sync_jobs j ON j.account_id=a.id
              LEFT JOIN account_games g ON g.account_id=a.id WHERE connected=1
@@ -22,13 +23,14 @@ impl Library {
         .fetch_all(&self.0)
         .await?;
         rows.into_iter()
-            .map(|(site, username, white, black, sync_minutes)| {
+            .map(|(id, site, username, white, black, sync_minutes)| {
                 let platform = match site.as_str() {
                     "lichess" => Platform::Lichess,
                     "chess.com" => Platform::ChessCom,
                     _ => return Err(Error::Protocol("unknown platform".into())),
                 };
                 Ok(Account {
+                    id,
                     platform,
                     username,
                     white,

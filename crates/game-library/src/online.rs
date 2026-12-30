@@ -7,6 +7,41 @@ pub enum Platform {
 }
 
 impl Platform {
+    /// Estimated duration per player, using each site's rapid boundaries.
+    pub fn rapid(self, control: &str) -> Option<bool> {
+        let (base, increment) = control.split_once('+').unwrap_or((control, "0"));
+        let seconds = |s: &str| {
+            if !s.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            s.parse::<u32>().ok()
+        };
+        if control == "-"
+            || control
+                .strip_prefix("1/")
+                .and_then(seconds)
+                .is_some_and(|s| s >= 86400)
+        {
+            return Some(false);
+        }
+        let range = match self {
+            Self::Lichess => 480..1500,
+            Self::ChessCom => 600..86400,
+        };
+        let duration = seconds(base)?.checked_add(seconds(increment)?.checked_mul(40)?)?;
+        (duration > 0).then(|| range.contains(&duration))
+    }
+
+    pub fn start_utc(date: &str, clock: &str) -> Option<i64> {
+        use time::{PrimitiveDateTime, macros::format_description};
+        let format = format_description!("[year].[month].[day] [hour]:[minute]:[second]");
+        let timestamp = PrimitiveDateTime::parse(&format!("{date} {clock}"), format)
+            .ok()?
+            .assume_utc()
+            .unix_timestamp();
+        (timestamp > 0).then_some(timestamp)
+    }
+
     pub fn valid_username(self, username: &str) -> bool {
         identifier(username)
     }

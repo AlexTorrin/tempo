@@ -4,15 +4,21 @@ use schemars::{JsonSchema, schema::RootSchema, schema_for};
 use serde::{Deserialize, Serialize};
 use std::{num::NonZeroU64, time::Duration};
 use tokio_util::sync::CancellationToken;
+mod games;
+pub use games::{GameTools, Loss, Open, Selection};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Capability {
     ReadBoard,
+    SearchGames,
+    OpenBoard,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Tool {
     BoardSnapshot,
+    GamesSearch,
+    BoardOpen,
 }
 
 pub struct Manifest {
@@ -29,6 +35,26 @@ pub struct Manifest {
 impl Tool {
     fn manifest(self) -> Manifest {
         match self {
+            Self::GamesSearch => Manifest {
+                id: "games.search",
+                version: 1,
+                capability: Capability::SearchGames,
+                input: schema_for!(games::Search),
+                output: schema_for!(Option<Loss>),
+                timeout: Duration::from_secs(3),
+                read_only: true,
+                max_retries: 0,
+            },
+            Self::BoardOpen => Manifest {
+                id: "board.open",
+                version: 1,
+                capability: Capability::OpenBoard,
+                input: schema_for!(Open),
+                output: schema_for!(Snapshot),
+                timeout: Duration::from_secs(3),
+                read_only: false,
+                max_retries: 0,
+            },
             Self::BoardSnapshot => Manifest {
                 id: "board.snapshot",
                 version: 1,
@@ -94,6 +120,9 @@ pub enum Error {
     InvalidResponse,
     Stale,
     NoBoard,
+    AmbiguousScope,
+    IncompleteMetadata,
+    MissingSource,
     Unavailable,
     Cancelled,
     Timeout,
@@ -145,14 +174,7 @@ impl Registry {
         self.entries.iter().map(|(_, manifest)| manifest)
     }
 
-    /// `revision` comes from the host's turn context, independent of tool arguments.
-    pub async fn dispatch(
-        &self,
-        call: Call<'_>,
-        revision: i64,
-        board: &impl BoardReader,
-        stop: &CancellationToken,
-    ) -> Result<Snapshot, Error> {
+    fn authorize(&self, call: &Call<'_>, expected: Tool) -> Result<Duration, Error> {
         if call.session != self.session {
             return Err(Error::Denied);
         }
@@ -164,26 +186,40 @@ impl Registry {
         if call.version != manifest.version {
             return Err(Error::UnsupportedVersion);
         }
-        match tool {
-            Tool::BoardSnapshot => {
-                check_request(call.arguments, revision)?;
-                tokio::select! {
-                    biased;
-                    _ = stop.cancelled() => Err(Error::Cancelled),
-                    _ = tokio::time::sleep(manifest.timeout) => Err(Error::Timeout),
-                    result = board.snapshot(revision) => result?.validate(revision),
-                }
-            }
+        if *tool != expected {
+            return Err(Error::UnknownTool);
+        }
+        Ok(manifest.timeout)
+    }
+
+    /// `revision` comes from the host's turn context, independent of tool arguments.
+    pub async fn dispatch(
+        &self,
+        call: Call<'_>,
+        revision: i64,
+        board: &impl BoardReader,
+        stop: &CancellationToken,
+    ) -> Result<Snapshot, Error> {
+        let timeout = self.authorize(&call, Tool::BoardSnapshot)?;
+        check_request(call.arguments, revision)?;
+        tokio::select! {
+            biased;
+            _ = stop.cancelled() => Err(Error::Cancelled),
+            _ = tokio::time::sleep(timeout) => Err(Error::Timeout),
+            result = board.snapshot(revision) => result?.validate(revision),
         }
     }
 }
 
-fn check_request(raw: &str, revision: i64) -> Result<(), Error> {
+fn parse<T: serde::de::DeserializeOwned>(raw: &str) -> Result<T, Error> {
     if raw.len() > 256 || !raw.trim_start().starts_with('{') {
         return Err(Error::InvalidArguments);
     }
-    let request: SnapshotRequest =
-        serde_json::from_str(raw).map_err(|_| Error::InvalidArguments)?;
+    serde_json::from_str(raw).map_err(|_| Error::InvalidArguments)
+}
+
+fn check_request(raw: &str, revision: i64) -> Result<(), Error> {
+    let request: SnapshotRequest = parse(raw)?;
     if request.revision < 0 {
         return Err(Error::InvalidArguments);
     }

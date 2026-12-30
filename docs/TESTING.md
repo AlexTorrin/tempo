@@ -15,6 +15,19 @@ Follow LINUX.md once online. The pnpm install policy allows esbuild and leaves L
 
 ## Required regressions
 
+### 04B.2 last rapid loss and navigation
+
+Run `cargo test --locked -p adapters --test rapid -- --nocapture`.
+Inspect the printed loss for Black at UTC second 1767268800. The game
+shared with White wins the search despite a later import of an older loss,
+a newer blitz loss and a draw. Opening the imported d4 branch returns
+Source(3), revision 1 and Black to move. A stale second write fails, then
+opening the exact root at revision 1 advances to 2. Verify that ambiguous
+accounts, incomplete metadata, a foreign source, an obsolete library
+selection, a forged scope, a foreign session and cancellation cannot move
+the cursor. The Chess.com fixture skips daily play and corrupts SAN to
+exercise rollback after staging. All data is local to temporary profiles.
+
 ### 04B.1 compiled tools and board snapshot
 
 Run `cargo test --locked -p plugins` to verify registry policy, generated
