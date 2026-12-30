@@ -29,6 +29,20 @@ count and optional total tokens. A cold model may exceed the deadline; load
 it first and retry. Using `192.0.2.1:1234` must fail with `InvalidEndpoint`
 before connecting.
 
+### 04A.2 local drafts
+
+Run `cargo test --locked -p adapters --test lm_studio generation_ -- --nocapture`.
+Expect an injected score to fail native validation, then schema success on
+the same model (12 + 7 reported tokens). The summary uses a separate model.
+Check cancellation during fallback, malformed replies, refusals and HTTP
+errors. `cargo test --locked -p llm` checks missing routes and limits.
+
+With an explicitly trusted local server, run
+`cargo run --locked -p adapters --example lm_studio -- 127.0.0.1:1234 MODEL_ID --draft`.
+Replace MODEL_ID with a discovered ID. After negotiation, expect diagnostics
+for an explanation of a knight fork, with no draft or context printed.
+Holding the completion open should yield Timeout after 45 seconds.
+
 ### 01A desktop import
 
 Run `just dev`, open Games, and paste `1.e4 (1.d4) e5 *`, a blank line and

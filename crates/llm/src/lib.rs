@@ -1,4 +1,7 @@
-//! Local model selection and capability negotiation. No tool execution.
+//! Local model selection, negotiation and generation policy. No tool execution.
+
+mod generation;
+pub use generation::{Diagnostics, Draft, Generation, LocalRoute, LocalRoutes, Task, Usage};
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct ModelId(String);
@@ -34,6 +37,11 @@ pub enum Error {
     Timeout,
     Cancelled,
     Busy,
+    Unconfigured,
+    InvalidInput,
+    InvalidBudget,
+    Refused,
+    Truncated,
 }
 
 #[derive(Debug, PartialEq, Eq)]

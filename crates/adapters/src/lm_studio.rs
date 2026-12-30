@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 use std::{net::SocketAddr, time::Duration};
 use tokio::sync::Mutex;
 
+mod generation;
+
 const MAX_BYTES: usize = 256 * 1024;
 const DEADLINE: Duration = Duration::from_secs(45);
 
@@ -77,18 +79,10 @@ impl LmStudio {
     }
 
     async fn attempt(&self, model: &ModelId, mode: Mode) -> Result<Attempt, Error> {
-        let request = self
-            .client
-            .post(format!("{}/chat/completions", self.origin))
-            .header("Content-Type", "application/json")
-            .body(payload(model, mode).to_string());
+        let request = self.completion(payload(model, mode));
         match read(request).await {
             Ok(body) => {
-                let reply: Value =
-                    serde_json::from_slice(&body).map_err(|_| Error::InvalidResponse)?;
-                if reply.get("error").is_some() || !reply["choices"].is_array() {
-                    return Err(Error::InvalidResponse);
-                }
+                let reply = envelope(&body)?;
                 Ok(Attempt {
                     matched: matches_probe(&reply, mode),
                     total_tokens: reply["usage"]["total_tokens"].as_u64(),
@@ -102,6 +96,21 @@ impl LmStudio {
             Err(error) => Err(error),
         }
     }
+
+    fn completion(&self, body: Value) -> RequestBuilder {
+        self.client
+            .post(format!("{}/chat/completions", self.origin))
+            .header("Content-Type", "application/json")
+            .body(body.to_string())
+    }
+}
+
+fn envelope(body: &[u8]) -> Result<Value, Error> {
+    let reply: Value = serde_json::from_slice(body).map_err(|_| Error::InvalidResponse)?;
+    if reply.get("error").is_some() || !reply["choices"].is_array() {
+        return Err(Error::InvalidResponse);
+    }
+    Ok(reply)
 }
 
 #[derive(Deserialize)]
@@ -135,21 +144,31 @@ fn payload(model: &ModelId, mode: Mode) -> Value {
         Mode::JsonSchema => "Return only the JSON object {\"ok\":true}.",
         Mode::HostLed => "Reply with only the word OK.",
     };
-    let mut body = json!({
+    let body = json!({
         "model": model.as_str(), "temperature": 0, "max_tokens": 64, "stream": false,
         "messages": [{"role":"user","content":instruction}]
     });
     let schema = json!({"type":"object","properties":{"ok":{"type":"boolean"}},
                         "required":["ok"],"additionalProperties":false});
+    formatted(
+        body,
+        mode,
+        "tempo_probe",
+        "Confirm protocol support",
+        schema,
+    )
+}
+
+fn formatted(mut body: Value, mode: Mode, name: &str, description: &str, schema: Value) -> Value {
     match mode {
         Mode::Native => {
             body["tools"] = json!([{"type":"function","function":{
-                "name":"tempo_probe","description":"Confirm protocol support","parameters":schema
+                "name":name,"description":description,"parameters":schema
             }}]);
         }
         Mode::JsonSchema => {
             body["response_format"] = json!({"type":"json_schema","json_schema":{
-                "name":"tempo_probe","strict":true,"schema":schema
+                "name":name,"strict":true,"schema":schema
             }});
         }
         Mode::HostLed => {}
@@ -161,13 +180,6 @@ fn payload(model: &ModelId, mode: Mode) -> Value {
 #[serde(deny_unknown_fields)]
 struct Ack {
     ok: bool,
-}
-
-fn acknowledged(value: &Value) -> bool {
-    value
-        .as_str()
-        .and_then(|s| serde_json::from_str::<Ack>(s).ok())
-        .is_some_and(|ack| ack.ok)
 }
 
 fn matches_probe(reply: &Value, mode: Mode) -> bool {
@@ -182,24 +194,32 @@ fn matches_probe(reply: &Value, mode: Mode) -> bool {
     {
         return false;
     }
+    let Some(value) = content(choice, mode, "tempo_probe") else {
+        return false;
+    };
+    if mode == Mode::HostLed {
+        value.trim() == "OK"
+    } else {
+        serde_json::from_str::<Ack>(value).is_ok_and(|ack| ack.ok)
+    }
+}
+
+fn content<'a>(choice: &'a Value, mode: Mode, name: &str) -> Option<&'a str> {
+    let message = &choice["message"];
     let calls = &message["tool_calls"];
     if mode == Mode::Native {
         let call = &calls[0];
-        return choice["finish_reason"] == "tool_calls"
+        return (choice["finish_reason"] == "tool_calls"
             && calls.as_array().map(Vec::len) == Some(1)
             && call["type"] == "function"
             && call["id"].as_str().is_some_and(|id| !id.trim().is_empty())
-            && call["function"]["name"] == "tempo_probe"
-            && acknowledged(&call["function"]["arguments"]);
+            && call["function"]["name"] == name)
+            .then(|| call["function"]["arguments"].as_str())?;
     }
     if choice["finish_reason"] != "stop"
         || !(calls.is_null() || calls.as_array().is_some_and(Vec::is_empty))
     {
-        return false;
+        return None;
     }
-    if mode == Mode::JsonSchema {
-        acknowledged(&message["content"])
-    } else {
-        message["content"].as_str().map(str::trim) == Some("OK")
-    }
+    message["content"].as_str()
 }

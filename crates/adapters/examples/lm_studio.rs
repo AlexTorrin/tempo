@@ -1,6 +1,6 @@
-//! Explicitly list local models, or probe one supplied model ID.
+//! List local models, probe one ID or explicitly generate a synthetic draft.
 use adapters::{CancellationToken, LmStudio};
-use llm::{Error, ModelId};
+use llm::{Error, LocalRoute, LocalRoutes, ModelId, Task};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Error> {
@@ -9,8 +9,29 @@ async fn main() -> Result<(), Error> {
     let api = LmStudio::new(address.parse().map_err(|_| Error::InvalidEndpoint)?)?;
     let cancel = CancellationToken::new();
     if let Some(id) = args.next() {
-        let probe = api.probe(&ModelId::parse(&id)?, &cancel).await?;
+        let model = ModelId::parse(&id)?;
+        let probe = api.probe(&model, &cancel).await?;
         println!("{probe:?}");
+        if args.next().as_deref() == Some("--draft") {
+            let routes = LocalRoutes {
+                explain: Some(LocalRoute {
+                    model,
+                    mode: probe.mode,
+                    max_tokens: 256,
+                }),
+                summarize: None,
+            };
+            let result = api
+                .generate(
+                    &routes,
+                    Task::Explain,
+                    "A knight attacks two pieces at once. This is called a fork.",
+                    &cancel,
+                )
+                .await;
+            println!("{:?}", result.diagnostics);
+            result.diagnostics.outcome?;
+        }
     } else {
         for id in api.models(&cancel).await? {
             println!("{:?}", id.as_str());
