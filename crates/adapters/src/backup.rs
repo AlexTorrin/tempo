@@ -221,6 +221,8 @@ async fn replace(db: &mut Db, expected: i64, board: i64) -> Result<(), Error> {
          DELETE FROM main.engine_runs;
          INSERT INTO main.engine_runs SELECT * FROM snapshot.engine_runs;
          DELETE FROM main.workspace;
+         DELETE FROM main.dialogue_sessions;
+         DELETE FROM main.dialogue_turns;
          DELETE FROM main.memberships;
          DELETE FROM main.account_games;
          DELETE FROM main.sync_cursors;
@@ -256,6 +258,8 @@ BEGIN SELECT RAISE(ABORT, 'immutable import'); END;
          INSERT INTO main.memory_search(rowid,body) SELECT id,body FROM main.memories;
          INSERT INTO main.move_reviews SELECT * FROM snapshot.move_reviews;
          INSERT INTO main.review_nodes SELECT * FROM snapshot.review_nodes;
+         INSERT INTO main.dialogue_turns SELECT * FROM snapshot.dialogue_turns ORDER BY id;
+         INSERT INTO main.dialogue_sessions SELECT * FROM snapshot.dialogue_sessions ORDER BY id;
          INSERT INTO main.memberships SELECT * FROM snapshot.memberships;
          INSERT INTO main.workspace SELECT * FROM snapshot.workspace;",
     )

@@ -1,5 +1,23 @@
 # Quality gates
 
+## 06A.2 · Branching dialogue walkthrough
+
+After `source .local/env`, run
+`cargo test --offline --locked -p adapters --test dialogue`. The fixture
+imports `1.e4 (1.d4) e5`, opens e4, flips the board, saves a Russian exchange
+at e4 and appends another at the c7c5 hypothesis. It forks the first turn,
+resumes the original branch, reopens SQLite, returns to the root and resumes
+again to verify the exact FEN, hypothesis node and Black orientation.
+
+Other fixtures fork a shared prefix and append independently, reject a turn
+from a foreign branch, a missing branch and empty, NUL or oversized text,
+and leave workspace, revisions, touched timestamps and branch count
+unchanged when stale or corrupt writes fail. A corrupt checkpoint FEN rolls
+back resume and fork; the 256-turn limit rejects one more append and permits
+a fresh branch; backup restore keeps branches and messages and removes a
+newer branch. This is a Rust port; desktop conversation controls belong to
+06A.4.
+
 ## 06A.1 · Scoped memory walkthrough
 
 After `source .local/env`, run `cargo test --locked -p adapters --test memory`.

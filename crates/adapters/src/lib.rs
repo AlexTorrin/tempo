@@ -86,7 +86,7 @@ mod tests {
             .fetch_one(&library.0)
             .await
             .unwrap();
-        assert_eq!(version, 11);
+        assert_eq!(version, 12);
         sqlx::query("UPDATE _sqlx_migrations SET checksum=x'00' WHERE version=1")
             .execute(&library.0)
             .await

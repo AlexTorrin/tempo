@@ -1,4 +1,6 @@
 //! Personal notes are descriptive. They cannot establish engine evidence.
+pub mod dialogue;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(i64)]
 pub enum Scope {

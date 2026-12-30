@@ -1,6 +1,7 @@
 use crate::Library;
 use game_library::{BoardAction, BoardNotice, BoardState, Hypothesis, NodeRef, WorkspaceStore};
 use sqlx::{Error, SqliteConnection as Db, query, query_scalar};
+mod dialogue;
 mod read;
 use read::{Cursor, corrupt, node, parts, root};
 
