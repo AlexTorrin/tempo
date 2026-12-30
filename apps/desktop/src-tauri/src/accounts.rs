@@ -128,6 +128,7 @@ impl From<Result<Refresh, RefreshError>> for Outcome {
 
 #[derive(Default)]
 pub struct Accounts {
+    pub models: crate::models::Models,
     pub quick: Quick,
     pub shutdown: CancellationToken,
     scheduled: Mutex<Option<CancellationToken>>,
@@ -169,6 +170,7 @@ impl Accounts {
 
     pub async fn close(&self) {
         self.shutdown.cancel();
+        self.models.stop().await;
         drop(self.stop_all().await);
     }
 
@@ -198,11 +200,13 @@ impl Accounts {
         if let Some(api) = self.providers.get() {
             api.set_offline(true);
         }
+        self.models.offline().await;
         let guard = self.gate.lock().await;
         // An enable request may have been initializing the client.
         if let Some(api) = self.providers.get() {
             api.set_offline(true);
         }
+        self.models.offline().await;
         guard
     }
 

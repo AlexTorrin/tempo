@@ -26,7 +26,8 @@
           "permissions": [
             "allow-get-app-info",
             "allow-local-library",
-            "allow-stockfish"
+            "allow-stockfish",
+            "allow-model-settings"
           ]
         }
       ],

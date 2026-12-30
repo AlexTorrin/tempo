@@ -58,11 +58,8 @@ impl LmStudio {
     }
 
     pub async fn probe(&self, model: &ModelId, cancel: &CancellationToken) -> Result<Probe, Error> {
-        self.run(
-            cancel,
-            negotiate(async |mode| self.attempt(model, mode).await),
-        )
-        .await
+        self.run(cancel, negotiate(|mode| self.attempt(model, mode)))
+            .await
     }
 
     async fn run<T>(

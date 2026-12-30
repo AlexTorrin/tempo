@@ -483,3 +483,142 @@ test("manual refresh retries, reports partial progress and ignores late replies 
   expect(refresh.matches(":disabled")).toBe(true);
   screen.getByText("Белые: 1 · Чёрные: 0");
 });
+
+function modelBridge() {
+  const actions: unknown[] = [];
+  const base = {
+    local: [null, null],
+    cloud: [null, null],
+    remaining: null,
+    models: [],
+    status: "Ready",
+    revision: "1",
+    attempts: 0,
+    background: false,
+  };
+  vi.mocked(invoke).mockImplementation((command, args) => {
+    if (command === "get_app_info")
+      return Promise.resolve({ version: "1", platform: "linux" });
+    const { input } = args as {
+      input: { request: string; session: string; action: unknown };
+    };
+    const envelope = {
+      ...base,
+      session: input.session,
+      request: input.request,
+    };
+    if (command === "local_library")
+      return Promise.resolve({
+        ...envelope,
+        offline: false,
+        entries: [],
+        rows: [],
+        games: "0",
+        studies: "0",
+        notice: "Ready",
+      });
+    actions.push(input.action);
+    return Promise.resolve(envelope);
+  });
+  return actions;
+}
+
+test("model discovery recovers, treats IDs as text and probes only the chosen local task", async () => {
+  const user = userEvent.setup();
+  const actions = modelBridge();
+  render(<App />);
+  await screen.findByText("Пока нет партий");
+  await user.click(screen.getByText("Настройки"));
+  await user.click(screen.getByText("Настройки моделей"));
+  const discover = await screen.findByText("Получить список моделей");
+  vi.mocked(invoke).mockRejectedValueOnce(new Error("private"));
+  await user.click(discover);
+  await screen.findByRole("alert");
+  expect(screen.queryByText("private")).toBeNull();
+  await user.click(screen.getByText("Повторить"));
+  const id = "<img src=x>";
+  vi.mocked(invoke).mockImplementationOnce((_, args) =>
+    Promise.resolve({
+      ...(args as { input: object }).input,
+      status: "Found",
+      models: [id],
+      local: [null, null],
+      remaining: null,
+      revision: "2",
+    }),
+  );
+  await user.click(await screen.findByText("Получить список моделей"));
+  await user.selectOptions(await screen.findByRole("combobox"), id);
+  expect(document.querySelector("img")).toBeNull();
+  await user.click(screen.getByRole("radio", { name: "Сводка" }));
+  await user.click(screen.getByText("Проверить и выбрать"));
+  expect(actions.at(-1)).toEqual({
+    Probe: { address: "127.0.0.1:1234", model: id, limit: 256, summary: true },
+  });
+});
+
+test("funding and preview do not submit a paid request; stop wins over a late result", async () => {
+  const user = userEvent.setup();
+  const actions = modelBridge();
+  render(<App />);
+  await screen.findByText("Пока нет партий");
+  await user.click(screen.getByText("Настройки"));
+  await user.click(screen.getByText("Настройки моделей"));
+  const key = await screen.findByLabelText(/Ключ API/);
+  await user.type(key, "test-secret");
+  await user.type(screen.getByLabelText(/Лимит сеанса/), "1");
+  await user.type(screen.getAllByLabelText("ID модели")[0], "cloud");
+  for (const field of [
+    "Тариф за ввод",
+    "Тариф за вывод",
+    "Полное окно контекста",
+  ])
+    await user.type(screen.getAllByLabelText(field)[0], "100");
+  const cloud = {
+    cloud: ["cloud", null],
+    local: [null, null],
+    remaining: "10000000",
+    revision: "2",
+    background: false,
+  };
+  const respond = (extra: object) =>
+    vi.mocked(invoke).mockImplementationOnce((_, args) => {
+      const { session, request, action } = (
+        args as { input: { session: string; request: string; action: unknown } }
+      ).input;
+      actions.push(action);
+      return Promise.resolve({ ...cloud, session, request, ...extra });
+    });
+  respond({ status: "Funded" });
+  await user.click(screen.getByText("Включить OpenAI с новым лимитом"));
+  expect((key as HTMLInputElement).value).toBe("");
+  expect(actions.at(-1)).toMatchObject({
+    Fund: { key: "test-secret", cents: 1, save: false, summary: null },
+  });
+  respond({
+    status: "Ready",
+    preview: { body: '{"model":"cloud"}', maximum: "8448" },
+  });
+  await user.click(await screen.findByText(/Показать тестовый запрос/));
+  await screen.findByText(/Максимальный резерв: \$0.000008448/);
+  expect(actions).not.toContain("Approve");
+  let finish = () => {};
+  vi.mocked(invoke).mockImplementationOnce(
+    (_, args) =>
+      new Promise((resolve) => {
+        const { input } = args as { input: { action: unknown } };
+        actions.push(input.action);
+        finish = () => resolve({ ...input, ...cloud, status: "Tested" });
+      }),
+  );
+  await user.click(screen.getByText("Подтвердить одну платную проверку"));
+  expect(actions.at(-1)).toBe("Approve");
+  respond({ status: "Stopped", remaining: null });
+  await user.click(screen.getByText(/Остановить проверки/));
+  await act(async () => {
+    finish();
+    await Promise.resolve();
+  });
+  await screen.findByText(/Остановлено. Ключ сеанса удалён/);
+  expect(screen.queryByText(/Проверка пройдена/)).toBeNull();
+});

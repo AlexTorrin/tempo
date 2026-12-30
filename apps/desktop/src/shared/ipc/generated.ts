@@ -5,6 +5,13 @@ type Progress = { pending: string, nodes: number | null, running: boolean, faile
 type AccountAction = "PauseQuick" | { "StartQuick": { nodes: number, } } | { "Schedule": { site: Site, username: string, minutes: number | null, } } | "Offline" | "Online" | { "Configure": { site: Site, username: string, connected: boolean, } } | { "Refresh": { site: Site, username: string, } };
 type AccountRow = { minutes: number | null, site: Site, username: string, white: string, black: string, };
 type AccountResult = "Scheduled" | "InvalidSchedule" | "QuickStarted" | "QuickPaused" | "SelectEngine" | "Offline" | "Online" | "Connected" | "Disconnected" | "Unchanged" | "Stale" | "InvalidAccount" | "Interrupted" | "NetworkFailure" | "ProviderData" | "StorageFailure" | { "Http": number } | { "RetryAt": string } | { "Refreshed": { processed: number, skipped: number, more: boolean, } };
+type ModelInput = { session: string, request: string, revision: string, action: ModelAction, };
+export type ModelAction = "Read" | "Stop" | "Forget" | { "Discover": { address: string, } } | { "Probe": { address: string, model: string, summary: boolean, limit: number, } } | { "Fund": { explain: Route | null, summary: Route | null, cents: number, key: string | null, save: boolean, } } | { "Background": boolean } | { "Preview": boolean } | "Approve";
+export type ModelReply = { session: string, request: string, revision: string, status: ModelStatus, models: Array<string>, local: [Selection | null, Selection | null], cloud: [string | null, string | null], background: boolean, remaining: string | null, preview: Preview | null, tokens: string | null, estimate: string | null, attempts: number, elapsed: string, };
+type ModelStatus = "Ready" | "Found" | "Tested" | "Funded" | "Stopped" | "Forgotten" | "Stale" | "Invalid" | "Failed" | "Secret" | "Limit" | "Offline" | "Cancelled" | "Timeout";
+type Route = { model: string, input: number, output: number, window: number, limit: number, };
+type Selection = { address: string, model: string, mode: string, limit: number, };
+type Preview = { body: string, maximum: string, };
 type EngineInput = { session: string, request: string, revision: string, action: EngineAction, };
 export type EngineAction = "Report" | { "Select": { english: boolean, } } | { "Cancel": { target: string, } } | { "Analyze": { pass: ReviewPass | null, selection: string, nodes: number, threads: number, hash: number, multipv: number, } };
 type EngineReply = { session: string, request: string, revision: string, result: EngineResult, };
@@ -35,4 +42,4 @@ type Notice = "BackupFailed" | "BackupCreated" | "RestoreFailed" | "Restored" | 
 type Outcome = "Created" | "Duplicate" | "Ambiguous" | "Headers" | "Move" | "Token" | "Variation" | "Result" | "Limit" | "Empty";
 type Row = { ordinal: number, outcome: Outcome, ply: number | null, };
 export type LibraryReply = { progress: Progress, accounts: Array<AccountRow>, offline: boolean, account_result: AccountResult | null, backups: Array<string>, exported: string | null, collections: Array<string>, request: string, session: string, revision: string, games: string, studies: string, notice: Notice, rows: Array<Row>, entries: Array<GameEntry>, next: string | null, board: WorkspaceReply, };
-export const commands = { stockfish: (input: EngineInput) => invoke<EngineReply>("stockfish", { input }), get_app_info: () => invoke<AppInfo>("get_app_info"), local_library: (input: LibraryRequest) => invoke<LibraryReply>("local_library", { input }) };
+export const commands = { model_settings: (input: ModelInput) => invoke<ModelReply>("model_settings", { input }), stockfish: (input: EngineInput) => invoke<EngineReply>("stockfish", { input }), get_app_info: () => invoke<AppInfo>("get_app_info"), local_library: (input: LibraryRequest) => invoke<LibraryReply>("local_library", { input }) };

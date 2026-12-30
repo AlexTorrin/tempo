@@ -120,6 +120,12 @@ impl OpenAi {
         })
     }
 
+    #[cfg(feature = "loopback-tests")]
+    pub fn use_test_server(&mut self, port: u16) {
+        self.key = ApiKey("fixture".into());
+        self.endpoint = format!("http://127.0.0.1:{port}/v1/chat/completions");
+    }
+
     pub fn remaining_nano_usd(&self) -> u64 {
         self.controls.lock().unwrap().remaining
     }

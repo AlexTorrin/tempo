@@ -64,8 +64,8 @@ pub struct Attempt {
 }
 
 /// The caller binds one local endpoint and one model for the entire probe.
-pub async fn negotiate(
-    mut send: impl AsyncFnMut(Mode) -> Result<Attempt, Error>,
+pub async fn negotiate<F: Future<Output = Result<Attempt, Error>>>(
+    mut send: impl FnMut(Mode) -> F,
 ) -> Result<Probe, Error> {
     let mut total = Some(0_u64);
     for (attempts, mode) in [(1, Mode::Native), (2, Mode::JsonSchema), (3, Mode::HostLed)] {

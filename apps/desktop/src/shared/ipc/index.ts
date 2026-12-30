@@ -72,3 +72,20 @@ export async function selectedPgn(file: File): Promise<Source> {
   );
   return { kind: "Pgn", label: file.name, raw };
 }
+
+export type { ModelAction, ModelReply } from "./generated";
+export async function modelSettings(
+  revision: string,
+  action: import("./generated").ModelAction,
+) {
+  const request = crypto.randomUUID();
+  const reply = await commands.model_settings({
+    session,
+    request,
+    revision,
+    action,
+  });
+  if (reply.session !== session || reply.request !== request)
+    throw new Error("Unmatched model reply");
+  return reply;
+}

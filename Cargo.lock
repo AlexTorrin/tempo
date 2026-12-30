@@ -708,9 +708,11 @@ version = "0.1.0"
 dependencies = [
  "adapters",
  "analysis",
+ "chess-core",
  "engine",
  "game-library",
  "gtk",
+ "llm",
  "proptest",
  "serde",
  "serde_json",

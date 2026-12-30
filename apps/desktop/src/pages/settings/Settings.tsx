@@ -1,3 +1,4 @@
+import { Models } from "./Models";
 import { useEffect, useState } from "react";
 import { RotateCw } from "lucide-react";
 import {
@@ -61,6 +62,7 @@ export function Settings({ library }: { library: Controls }) {
         </dl>
       )}
       <Backups {...library} />
+      <Models offline={library.reply?.offline ?? true} />
     </section>
   );
 }

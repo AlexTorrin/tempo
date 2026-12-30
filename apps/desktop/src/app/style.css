@@ -369,3 +369,35 @@ dd {
     min-height: 0;
   }
 }
+.models fieldset,
+.models form,
+.models div:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 12px;
+}
+.models fieldset {
+  border: 1px solid var(--border);
+  padding: 12px;
+}
+.models input:not([type="checkbox"], [type="radio"]) {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+}
+.models input:is([type="checkbox"], [type="radio"]) {
+  margin-right: 8px;
+}
+.models code {
+  white-space: pre-wrap;
+  unicode-bidi: isolate;
+}
+.models button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

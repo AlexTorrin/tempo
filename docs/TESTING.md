@@ -341,3 +341,25 @@ demonstration without credentials. Expect the exact approved FEN request,
 approval fails. Check separate background permission, stale previews,
 redirect and tool rejection, offline and stop during a hanging request,
 and storage via an isolated test executable. No system keyring is touched.
+
+### 04A.4 · Desktop model settings
+
+Run `cargo test --locked -p desktop models_local -- --nocapture`. Only
+loopback HTTP and a temporary library are used. Check rejected nonlocal
+discovery, local summary in Native mode, a separate cloud explanation,
+offline denial, revoked and replayed approvals, 15 tokens and a balance of
+9991552 nanodollars from one cent. Disconnecting during the second approved
+request keeps the reservation (9983104 left). Stop clears the cloud session
+and retains the local route. `pnpm exec vitest run apps/desktop/tests/shell.test.tsx`
+checks retry, inert markup, task choice, password clearing, explicit approval
+and a late reply after stop.
+
+Manual demo: open Settings → Model settings offline. Confirm the network
+hint. Try `192.0.2.1:1234`, then retry discovery with a trusted local server
+at `127.0.0.1:1234`. Select or enter an ID and test Summary. Navigate away
+and reopen settings to see the verified selection. With a dummy session key
+and saving unchecked, enter a different explanation ID, input/output rates
+2 and 4, window 4096, output 64 and cap 1 cent. These are fixture values
+only. Confirm no request is sent and the paid test is disabled offline.
+Stop and check the local selection remains. Use the loopback regression
+above for approval and cancellation; no real key or paid request is needed.
