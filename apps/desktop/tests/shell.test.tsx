@@ -2,13 +2,10 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
+import { compactLayout } from "./fixtures/layout";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.stubGlobal("matchMedia", () => ({
-  matches: true,
-  addEventListener: vi.fn(),
-  removeEventListener: vi.fn(),
-}));
+compactLayout();
 const { App } = await import("../src/app/App");
 
 afterEach(() => {

@@ -22,7 +22,6 @@ function subscribe(update: () => void) {
 
 export function App() {
   const library = useLibrary();
-  const compact = useSyncExternalStore(subscribe, () => narrow.matches);
   const [mode, setMode] = useState("games");
   const settings = mode === "settings";
   const opened = library.reply?.board?.view && !library.coach.lesson;
@@ -65,34 +64,46 @@ export function App() {
       ))}
     </nav>
   );
-  const content = (
-    <main>
-      <header>
-        <h1>{current[1]}</h1>
-        <button
-          aria-label={dark ? text.light : text.dark}
-          onClick={() => setDark(!dark)}
-        >
-          {dark ? <Sun aria-hidden /> : <Moon aria-hidden />}
-        </button>
-      </header>
-      {settings ? (
-        <Settings library={library} />
-      ) : (
-        <Games library={library} analysis={mode === "analysis"} />
-      )}
-    </main>
+  return (
+    <Layout navigation={navigation} dark={dark}>
+      <main>
+        <header>
+          <h1>{current[1]}</h1>
+          <button
+            aria-label={dark ? text.light : text.dark}
+            onClick={() => setDark(!dark)}
+          >
+            {dark ? <Sun aria-hidden /> : <Moon aria-hidden />}
+          </button>
+        </header>
+        {settings ? (
+          <Settings library={library} />
+        ) : (
+          <Games library={library} analysis={mode === "analysis"} />
+        )}
+      </main>
+    </Layout>
   );
+}
+
+function Layout({
+  navigation,
+  dark,
+  children,
+}: {
+  navigation: React.ReactNode;
+  dark: boolean;
+  children: React.ReactNode;
+}) {
+  const compact = useSyncExternalStore(subscribe, () => narrow.matches);
   return (
     <div className={dark ? "shell dark" : "shell"}>
-      {compact ? (
-        <>
-          {navigation}
-          {content}
-        </>
-      ) : (
-        <Group orientation="horizontal">
+      {compact && navigation}
+      {/* Only the navigation changes parents. The board and its requests stay mounted. */}
+      <Group orientation="horizontal" className="workspace-shell">
+        {!compact && (
           <Panel
+            id="navigation"
             defaultSize={Number(localStorage.getItem("navigationWidth")) || 256}
             minSize={192}
             maxSize={340}
@@ -103,10 +114,10 @@ export function App() {
           >
             {navigation}
           </Panel>
-          <Separator aria-label={text.resize} />
-          <Panel>{content}</Panel>
-        </Group>
-      )}
+        )}
+        {!compact && <Separator aria-label={text.resize} />}
+        <Panel id="workspace">{children}</Panel>
+      </Group>
     </div>
   );
 }

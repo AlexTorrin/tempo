@@ -45,6 +45,10 @@
   background: var(--background);
   color: var(--foreground);
 }
+.workspace-shell {
+  min-height: 0;
+  flex: 1;
+}
 nav,
 main {
   height: 100%;
@@ -142,6 +146,8 @@ main {
   height: clamp(480px, 82dvh, 960px);
   border: 1px solid var(--border);
   border-radius: 8px;
+  background: var(--card);
+  overflow: hidden;
 }
 .rail [role="separator"] {
   height: 6px;
@@ -151,6 +157,7 @@ main {
   height: 100%;
   overflow: auto;
   padding: 12px;
+  scrollbar-gutter: stable;
 }
 .rail-content .workspace,
 .rail-content form.engine {
@@ -164,6 +171,57 @@ main {
   font-size: 16px;
   font-weight: 600;
   margin-bottom: 8px;
+}
+.rail-content .source-comments {
+  padding: 8px 12px;
+  border-inline-start: 3px solid var(--ring);
+  background: var(--background);
+  margin: 0 0 12px;
+}
+.rail-content button {
+  text-align: left;
+  max-width: 100%;
+}
+.rail-content button:hover {
+  background: var(--accent);
+}
+.board-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.board-heading button {
+  color: var(--accent-foreground);
+  padding: 6px 8px;
+  gap: 6px;
+}
+.board-instructions {
+  display: flex;
+  gap: 8px;
+  font-size: 13px;
+  margin-block: 12px;
+}
+.board-instructions svg {
+  flex: none;
+}
+.opened .board-column {
+  width: min(100%, 520px);
+  justify-self: center;
+  min-width: 0;
+}
+.opened .board-column .board-surface {
+  margin-top: 8px;
+}
+.board-column .position-fen {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  margin-block: 8px;
+}
+.board-column details summary {
+  cursor: pointer;
+  color: var(--accent-foreground);
 }
 .evaluation {
   display: block;
@@ -362,6 +420,32 @@ main {
   border: 1px solid var(--border);
   border-radius: 8px;
 }
+.games form.move-entry {
+  display: grid;
+  grid-template-columns: minmax(72px, 1fr) auto;
+  gap: 4px 8px;
+  margin: 12px 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+}
+.move-entry label {
+  grid-column: 1 / -1;
+}
+.move-entry input {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.move-entry button {
+  background: var(--accent-foreground);
+  color: var(--background);
+}
+.games .move-entry button:disabled {
+  cursor: default;
+  opacity: 1;
+  background: var(--card);
+  color: var(--muted);
+}
 .engine {
   margin-top: 16px;
   overflow-wrap: anywhere;
@@ -452,6 +536,12 @@ dd {
   margin-bottom: 12px;
 }
 @media (max-width: 720px) {
+  .board-heading h2 {
+    font-size: 16px;
+  }
+  .board-heading button {
+    padding-inline: 0;
+  }
   nav {
     height: auto;
     flex: none;

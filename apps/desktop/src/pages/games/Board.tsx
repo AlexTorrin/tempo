@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Chessboard } from "../../features/board";
+import { ArrowDownUp, Keyboard } from "lucide-react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { Analysis, Evaluation } from "./Analysis";
 import { Moves } from "./Moves";
@@ -161,10 +162,8 @@ function Position({
         {view.white ? text.whiteToMove : text.blackToMove} ·{" "}
         {view.black ? text.blackOrientation : text.whiteOrientation}
       </p>
-      <p className="position-fen" aria-label={text.positionFen}>
-        {view.fen}
-      </p>
       <form
+        className="move-entry"
         onSubmit={(event) => {
           event.preventDefault();
           if (!disabled) act({ Play: { uci } });
@@ -183,6 +182,9 @@ function Position({
           {lesson ? t.attempt : text.playHypothesis}
         </button>
       </form>
+      <p className="position-fen" aria-label={text.positionFen}>
+        {view.fen}
+      </p>
       <details>
         <summary>{text.legalMoves}</summary>
         <p>{view.legal.join(" ") || text.noLegalMoves}</p>
@@ -408,14 +410,25 @@ export function Board({
       }}
     >
       <div className="board-column">
-        <h2>
-          {text.boardWorkspace} · #{view.game}
-        </h2>
+        <div className="board-heading">
+          <h2>
+            {text.boardWorkspace} #{view.game}
+          </h2>
+          {!coach.lesson && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => act("Flip")}
+            >
+              <ArrowDownUp aria-hidden />
+              {text.flipBoard}
+            </button>
+          )}
+        </div>
         {coach.lesson ? (
           <Guided view={view} coach={coach} question={coach.lesson} />
         ) : (
           <>
-            <p>{text.boardInstructions}</p>
             {state.notice !== "Ready" && (
               <p role="alert">{notices[state.notice]}</p>
             )}
@@ -435,10 +448,11 @@ export function Board({
               disabled={disabled}
               act={act}
             />
+            <p className="board-instructions">
+              <Keyboard aria-hidden size={18} />
+              {text.boardInstructions}
+            </p>
             <fieldset disabled={disabled}>
-              <button type="button" onClick={() => act("Flip")}>
-                {text.flipBoard}
-              </button>
               <Source view={view} act={act} />
             </fieldset>
           </>
