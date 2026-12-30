@@ -145,6 +145,28 @@ Preserve evidence, legality, and generated IPC boundaries. Add positive and
 failure fixtures for each changed principle. Split into verification slices
 before coding.
 
+Planned verification slices (parent acceptance remains unchanged):
+
+1. Replace the path dropdown and detached branch controls with one accessible
+   clickable move list from the acknowledged workspace path and immediate
+   continuations. Highlight the current ply and label hypotheses by text and
+   shape. Preserve UCI, board input and Arrow/Home navigation; verify failed
+   selection and narrow-screen restoration. No full-tree IPC change.
+2. Arrange the opened workspace into the center board column and 360 px right
+   rail, with moves above coach, analysis on request, and the evidence-backed
+   evaluation strip under the board. Preserve context across functional modes,
+   persist split sizes and verify stacked ordering below 720 px.
+3. Separate panel request states and generations so coach, analysis, library
+   and account work cannot globally lock board input. Exercise simultaneous
+   operations, conflicts, cancellation and obsolete replies.
+4. Make coach playback an isolated overlay on the playable main board; retain
+   UCI input and verify Escape focus return, navigation and stale preview
+   rejection without rewriting workspace state.
+5. Add the default starting board with Rust-owned session-local legal moves,
+   explicit Save as game, discarded unsaved lines on restart and persisted
+   default/source selection. Add generated IPC and an ADR for state ownership;
+   verify no library writes before saving and no unsupported evaluation.
+
 ## 07 · Personal practice
 Generate drills from verified personal mistakes. Add defense, conversion and opening drills, play-out against engine and FSRS scheduling. Persist due dates and prevent duplicate attempts.
 

@@ -1,5 +1,36 @@
 # Quality gates
 
+## UX.2.1 · A single clickable move list
+
+Owning module: `pages/games`. DESIGN_SYSTEM sections 2, 3 and 8 require
+all move inputs to remain available, one history list with an acknowledged
+current ply, and hypotheses distinguished by text and shape. ARCHITECTURE
+keeps selection authoritative in Rust. PLUGIN_SDK requires revision-scoped
+board input and stale events to leave the board unchanged.
+
+The list renders only `WorkspaceView.path` and its current node's immediate
+`children`; it does not invent a full game tree or calculate chess moves.
+Click/Enter sends `WorkspaceAction::Select` through `useLibrary`, generated
+IPC and the existing Rust workspace store. Arrow/Home and UCI retain their
+existing path. No migration, new IPC or boundary change is needed.
+
+Run `pnpm exec vitest run apps/desktop/tests/board.test.tsx`, `pnpm build`,
+`pnpm exec playwright test apps/desktop/tests/board.spec.ts` and `just check`.
+The list fixtures check exact hypothesis/source IDs and revisions, Enter,
+retained continuations, explicit hypothesis styling, and a lost selection
+that retains the acknowledged FEN and current step. Recovery reads without
+replaying the write. Existing fixtures cover stale responses, input-key
+scope, illegal moves, inert comments and independent comparison playback.
+Playwright checks click/keyboard input, review jumps, illegal drop,
+underpromotion and restored current-step highlighting at 360 px.
+
+Manual demo: open `1.e4 (1.d4) e5 *`, select d4 in Moves, use Home,
+play c2c4 with UCI, select Starting position and return to the retained
+hypothesis. Flip and restart: c4 remains the highlighted current step.
+The native smoke exercises this path through the real desktop bridge.
+The list is not yet moved to the right rail; layout and local panel states
+remain separate UX.2 slices.
+
 ## 06B.4 · Linked takeaway and offline lesson release
 
 See [RELEASE_WALKTHROUGH.md](RELEASE_WALKTHROUGH.md) for the full manual
@@ -355,7 +386,7 @@ light/dark, narrow, loading, failure and empty views with hostile tag text.
 Run `just dev` and import the 01B.1 PGN example. Use the row's Open button.
 At the source root, continuation buttons show `e4` and `d4` in source order.
 Click e2 then e4 on Chessground, or focus the workspace and press Right.
-The position and path selector now show the imported e4 occurrence. Left
+The position and move list now show the imported e4 occurrence. Left
 returns to the parent; Home restores the source root. Select the d4 branch
 using its button and return to the root.
 

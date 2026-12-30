@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
@@ -739,6 +739,83 @@ test("keyboard collection and export actions use the acknowledged source and ret
   await screen.findByText(/PGN сохранён: \/local\/tempo.pgn/);
 });
 
+test("one move list selects exact occurrences and labels retained hypotheses", async () => {
+  const user = userEvent.setup();
+  const trial = { node: "h:1", san: "c4", ply: 1, hypothesis: true };
+  const root = { ...rootView, children: [...rootView.children, trial] };
+  const selected = {
+    ...root,
+    revision: "2",
+    node: trial.node,
+    parent: root.node,
+    fen: "rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1",
+    white: false,
+    legal: [],
+    path: [...root.path, trial],
+    children: [],
+  };
+  vi.mocked(invoke)
+    .mockImplementationOnce((_, args) => Promise.resolve(reply(args, root)))
+    .mockImplementationOnce((_, args) => Promise.resolve(reply(args, selected)))
+    .mockImplementationOnce((_, args) =>
+      Promise.resolve(reply(args, { ...root, revision: "3" })),
+    );
+  render(<App />);
+  const list = await screen.findByRole("region", { name: "Ходы" });
+  expect(document.querySelector("#path-node")).toBeNull();
+  expect(
+    within(list).getByRole("button", { current: "step" }).textContent,
+  ).toBe("Начальная позиция");
+  await user.click(
+    within(list).getByRole("button", { name: "1 · c4 · Гипотеза" }),
+  );
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: { board: { revision: "1", action: { Select: { node: "h:1" } } } },
+  });
+  const current = within(list).getByRole("button", { current: "step" });
+  expect(current.textContent).toBe("1 · c4 · Гипотеза");
+  expect(current.classList.contains("hypothesis-move")).toBe(true);
+  screen.getByText(selected.fen);
+  const first = within(list).getByRole("button", { name: "Начальная позиция" });
+  first.focus();
+  await user.keyboard("{Enter}");
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: { board: { revision: "2", action: { Select: { node: "s:1" } } } },
+  });
+  expect(within(list).getByRole("list", { name: "Продолжения" })).toBeTruthy();
+  within(list).getByRole("button", { name: "1 · c4 · Гипотеза" });
+});
+
+test("failed list selection retains the acknowledged current ply without replay", async () => {
+  const user = userEvent.setup();
+  vi.mocked(invoke)
+    .mockImplementationOnce((_, args) => Promise.resolve(reply(args)))
+    .mockRejectedValueOnce(new Error("lost selection"))
+    .mockImplementationOnce((_, args) =>
+      Promise.resolve(reply(args, rootView, "Conflict")),
+    );
+  render(<App />);
+  const list = await screen.findByRole("region", { name: "Ходы" });
+  const next = within(list).getByRole("button", { name: "1 · d4 · Из PGN" });
+  await user.click(next);
+  await screen.findByRole("alert");
+  expect(next.matches(":disabled")).toBe(true);
+  expect(
+    within(list).getByRole("button", { current: "step" }).textContent,
+  ).toBe("Начальная позиция");
+  screen.getByText(rootView.fen);
+  expect(vi.mocked(invoke).mock.calls).toHaveLength(2);
+  await user.click(screen.getByRole("button", { name: "Восстановить доску" }));
+  await screen.findByText(/Доска изменилась/);
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: { board: null },
+  });
+  expect(next.matches(":disabled")).toBe(false);
+  expect(
+    within(list).getByRole("button", { current: "step" }).textContent,
+  ).toBe("Начальная позиция");
+});
+
 test("restored board has keyboard navigation and comments remain inert", async () => {
   const user = userEvent.setup();
   vi.mocked(invoke).mockImplementation((_command, args) =>
@@ -795,7 +872,7 @@ test("failed moves preserve acknowledged FEN and draft; conflict and illegal rep
   expect(screen.getByLabelText("Текущая FEN").textContent).toBe(rootView.fen);
 });
 
-test("an obsolete matched board response cannot replace a newer snapshot", async () => {
+test("an obsolete list selection cannot replace a newer snapshot", async () => {
   const user = userEvent.setup();
   let oldArgs: unknown;
   let resolve: (value: unknown) => void = () => {
@@ -814,13 +891,26 @@ test("an obsolete matched board response cannot replace a newer snapshot", async
     );
   render(<App />);
   await screen.findByRole("region", { name: "Доска партии" });
-  await user.click(screen.getByRole("button", { name: "Перевернуть доску" }));
+  await user.click(screen.getByRole("button", { name: "1 · d4 · Из PGN" }));
   // A newer read can supersede an in-flight write response.
   await user.click(screen.getByRole("button", { name: "Найти" }));
   await screen.findByText(/Чёрные снизу/);
   await act(() => {
-    resolve(reply(oldArgs));
+    resolve(
+      reply(oldArgs, {
+        ...rootView,
+        revision: "2",
+        node: "s:3",
+        parent: rootView.node,
+        path: [...rootView.path, rootView.children[1]],
+        children: [],
+      }),
+    );
     return Promise.resolve();
   });
   screen.getByText(/Чёрные снизу/);
+  const list = screen.getByRole("region", { name: "Ходы" });
+  expect(
+    within(list).getByRole("button", { current: "step" }).textContent,
+  ).toBe("Начальная позиция");
 });

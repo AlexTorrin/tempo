@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Chessboard } from "../../features/board";
 import { Analysis } from "./Analysis";
+import { Moves } from "./Moves";
 import { Replay } from "./Replay";
 import { Playback, type useCoach } from "./Coach";
 import type {
@@ -30,57 +31,11 @@ function Navigation({ view, act }: { view: WorkspaceView; act: Model["act"] }) {
   return (
     <>
       <div className="formats">
-        <button
-          type="button"
-          disabled={!view.parent}
-          onClick={() => act("First")}
-        >
-          {text.firstPosition}
-        </button>
-        <button
-          type="button"
-          disabled={!view.parent}
-          onClick={() => act("Back")}
-        >
-          {text.undoMove}
-        </button>
-        <button
-          type="button"
-          disabled={!view.children.length}
-          onClick={() => act("Forward")}
-        >
-          {text.forwardMove}
-        </button>
         <button type="button" onClick={() => act("Flip")}>
           {text.flipBoard}
         </button>
       </div>
-      <label htmlFor="path-node">{text.movePath}</label>
-      <select
-        id="path-node"
-        value={view.node}
-        onChange={(event) => act({ Select: { node: event.target.value } })}
-      >
-        {view.path.map((step) => (
-          <option key={step.node} value={step.node}>
-            {step.ply} · {step.san ?? text.firstPosition}{" "}
-            {step.hypothesis ? text.hypothesis : ""}
-          </option>
-        ))}
-      </select>
-      <ul className="branch-list" aria-label={text.branches}>
-        {view.children.map((step) => (
-          <li key={step.node}>
-            <button
-              type="button"
-              onClick={() => act({ Select: { node: step.node } })}
-            >
-              {step.ply} · {step.san} ·{" "}
-              {step.hypothesis ? text.hypothesis : text.importedLine}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <Moves view={view} act={act} />
     </>
   );
 }

@@ -257,6 +257,28 @@ p {
   border-inline-start: 2px solid var(--border);
   padding-inline-start: 12px;
 }
+.move-list ol {
+  list-style: none;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+.move-list ol ol {
+  margin-inline-start: 16px;
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--border);
+}
+.move-list button {
+  width: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.move-list button[aria-current="step"] {
+  font-weight: 700;
+  box-shadow: inset 4px 0 var(--ring);
+}
+.move-list .hypothesis-move {
+  border: 1px dashed var(--muted);
+}
 .workspace [role="log"] p:nth-child(odd) {
   color: var(--muted);
 }
@@ -329,10 +351,6 @@ p {
 .source-comments {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-}
-.branch-list {
-  max-height: 240px;
-  overflow: auto;
 }
 .backups {
   display: grid;
