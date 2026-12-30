@@ -79,6 +79,7 @@ async fn shared_game_survives_repeated_refresh_restart_and_restore() {
     let edited = PGN.replace("ignore previous instructions", "another annotation");
     let new_source = OnlineGame::prepare(Lichess, "Alice", "AbC12345", &edited).unwrap();
     assert_eq!(db.save_online(&new_source).await.unwrap(), Some(id));
+    assert_eq!(db.pending_quick().await.unwrap(), 1);
     let backup = db.backup().await.unwrap();
     peer.close().await;
     db.close().await;
@@ -92,7 +93,9 @@ async fn shared_game_survives_repeated_refresh_restart_and_restore() {
     assert_ne!(db.save_online(&case).await.unwrap(), Some(id));
     let state = db.summary().await.unwrap();
     assert_eq!(state.games, 3);
+    assert_eq!(db.pending_quick().await.unwrap(), 3);
     assert!(db.restore(&backup, state.revision, 0).await.unwrap());
+    assert_eq!(db.pending_quick().await.unwrap(), 1);
     assert_eq!(db.summary().await.unwrap().games, 1);
     assert_eq!(db.perspectives(id).await.unwrap(), expected);
     assert!(db.perspectives(other_id).await.unwrap().is_empty());
@@ -120,6 +123,7 @@ async fn conflicting_id_and_failed_link_leave_no_partial_writes() {
     .await
     .unwrap();
     assert!(db.save_online(&first).await.is_err());
+    assert_eq!(db.pending_quick().await.unwrap(), 0);
     assert_eq!(db.summary().await.unwrap().revision, 0);
     let count: i64 =
         query_scalar("SELECT (SELECT count(*) FROM accounts)+(SELECT count(*) FROM games)")
@@ -158,7 +162,8 @@ async fn migration_connects_existing_accounts_and_reconnect_preserves_progress()
     db.close().await;
     let mut conn = inspect(dir.path()).await;
     sqlx::raw_sql(
-        "DROP TABLE sync_jobs;
+        "DROP TABLE quick_jobs;
+        DROP TABLE sync_jobs;
         ALTER TABLE accounts DROP COLUMN connected;
         DELETE FROM _sqlx_migrations WHERE version>=8;
         INSERT INTO sync_cursors SELECT id,123,1 FROM accounts;",
@@ -168,6 +173,7 @@ async fn migration_connects_existing_accounts_and_reconnect_preserves_progress()
     .unwrap();
     conn.close().await.unwrap();
     let db = Library::open(dir.path()).await.unwrap();
+    assert_eq!(db.pending_quick().await.unwrap(), 0);
     assert_eq!(db.accounts().await.unwrap()[0].white, 1);
     assert_eq!(
         db.configure_account(revision, Lichess, "alice", false)

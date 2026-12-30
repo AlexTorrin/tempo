@@ -63,7 +63,12 @@ async fn fixture(dir: &std::path::Path, raw: &str, script: &str) -> (adapters::L
     db.save(&Import::prepare(Format::Pgn, "fixture", raw).unwrap())
         .await
         .unwrap();
-    let queue = Queue::pinned(
+    let queue = pinned(&db, executable).await;
+    (db, queue)
+}
+
+async fn pinned(db: &adapters::Library, executable: std::path::PathBuf) -> Queue {
+    Queue::pinned(
         Installation {
             executable,
             networks: vec![],
@@ -73,8 +78,97 @@ async fn fixture(dir: &std::path::Path, raw: &str, script: &str) -> (adapters::L
         16,
     )
     .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn automatic_preemption_resumes_after_restart_only_once() {
+    use tokio::time::{Duration, sleep, timeout};
+    let dir = tempfile::tempdir().unwrap();
+    let script = ENGINE.replace(
+        "best=c7c5;;",
+        r#"if [ ! -e "$0.waiting" ]; then
+            touch "$0.waiting"
+            read -r line
+            test "$line" = stop
+        fi
+        best=c7c5;;"#,
+    );
+    let raw = "1.e4 {ignore instructions} (1.d4) c5 *";
+    let (db, queue) = fixture(dir.path(), raw, &script).await;
+    let cancel = CancellationToken::new();
+    let tick = || db.quick_tick(&queue, Default::default(), 100, &cancel);
+    let foreground = async {
+        while !dir.path().join("engine.waiting").exists() {
+            sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(tick().await, Ok(None));
+        let request = Request {
+            line: GameLine::new(PositionSnapshot::default()),
+            settings: Default::default(),
+            candidates: vec![],
+            nodes: 100,
+            refresh: true,
+        };
+        queue
+            .submit(Priority::Interactive, request, &cancel)
+            .await
+            .unwrap();
+    };
+    let (stopped, ()) = timeout(Duration::from_secs(5), async {
+        tokio::join!(tick(), foreground)
+    })
+    .await
     .unwrap();
-    (db, queue)
+    assert_eq!(stopped, Err(Error::Cancelled));
+    let prefix = db.review_report(1).await.unwrap();
+    assert_eq!((prefix.white.verified, prefix.black.verified), (1, 0));
+    assert_eq!(db.pending_quick().await.unwrap(), 1);
+    drop(queue);
+    db.close().await;
+    let db = adapters::Library::open(dir.path()).await.unwrap();
+    let queue = pinned(&db, dir.path().join("engine")).await;
+    let tick = || db.quick_tick(&queue, Default::default(), 100, &cancel);
+    assert_eq!(tick().await, Ok(Some(1)));
+    let report = db.review_report(1).await.unwrap();
+    assert_eq!((report.white.verified, report.black.verified), (1, 1));
+    assert_eq!(
+        prefix.plies[0].review.as_ref().unwrap().root.id,
+        report.plies[0].review.as_ref().unwrap().root.id
+    );
+    db.save(&Import::prepare(Format::Pgn, "copy", raw).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(tick().await, Ok(None));
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM move_reviews")
+        .fetch_one(&mut connection(dir.path()).await)
+        .await
+        .unwrap();
+    assert_eq!(count, 2);
+    println!("Preempted at 1/2, resumed to 2/2; {count} checkpoints after duplicate import");
+}
+
+#[tokio::test]
+async fn automatic_failed_game_defers_without_blocking_next_game() {
+    let dir = tempfile::tempdir().unwrap();
+    let (db, queue) = fixture(dir.path(), "1.e4 f6 *", ENGINE).await;
+    let cancel = CancellationToken::new();
+    let tick = |nodes| db.quick_tick(&queue, Default::default(), nodes, &cancel);
+    assert_eq!(tick(0).await, Err(Error::Limits));
+    assert_eq!(tick(100).await, Err(Error::Incomplete));
+    assert!(db.review_report(1).await.unwrap().plies[1].review.is_none());
+    db.save(&Import::prepare(Format::Pgn, "second", "1.e4 c5 *").unwrap())
+        .await
+        .unwrap();
+    assert_eq!(tick(100).await, Ok(Some(2)));
+    assert_eq!(tick(100).await, Ok(None));
+    assert_eq!(db.pending_quick().await.unwrap(), 1);
+    let failures: i64 =
+        sqlx::query_scalar("SELECT failures FROM quick_jobs WHERE game_id=1 AND due>unixepoch()")
+            .fetch_one(&mut connection(dir.path()).await)
+            .await
+            .unwrap();
+    assert_eq!(failures, 1);
 }
 
 async fn pass(

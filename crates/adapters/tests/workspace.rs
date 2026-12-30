@@ -307,7 +307,7 @@ async fn migration_upgrades_existing_imports_without_replacing_the_database() {
     // Reconstruct the exact version-1 schema in an isolated profile.
     sqlx::raw_sql("DROP TABLE sync_jobs; DROP TABLE sync_cursors; DROP TABLE host_backoff;
         DROP TABLE account_games; DROP TABLE accounts; DROP TABLE online_games;
-        DROP TABLE move_reviews; DROP INDEX node_edge; DROP TABLE review_generation; DROP TABLE engine_runs; DROP TABLE memberships; DROP TABLE collection_state; DROP TABLE workspace; DROP TABLE review_nodes; DELETE FROM _sqlx_migrations WHERE version>=2;")
+        DROP TABLE quick_jobs; DROP TABLE move_reviews; DROP INDEX node_edge; DROP TABLE review_generation; DROP TABLE engine_runs; DROP TABLE memberships; DROP TABLE collection_state; DROP TABLE workspace; DROP TABLE review_nodes; DELETE FROM _sqlx_migrations WHERE version>=2;")
         .execute(&mut conn).await.unwrap();
     conn.close().await.unwrap();
     let db = Library::open(dir.path()).await.unwrap();

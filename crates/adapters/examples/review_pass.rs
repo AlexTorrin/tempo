@@ -17,7 +17,10 @@ async fn main() -> Result<(), Error> {
     let queue = Queue::pinned(installation, db.engine_cache(), 1, 16).await?;
     let cancel = CancellationToken::new();
     let pass = |mode, nodes| db.review_pass(1, &queue, mode, Settings::default(), nodes, &cancel);
-    assert_eq!(pass(Pass::Quick, 20_000).await?, 2);
+    let tick = || db.quick_tick(&queue, Settings::default(), 20_000, &cancel);
+    assert_eq!(tick().await?, Some(1));
+    assert_eq!(tick().await?, None);
+    println!("Automatic quick pass completed for record 1; queue empty");
     assert_eq!(pass(Pass::Quick, 20_000).await?, 0);
     let quick = db.review_report(1).await?;
     let node = quick.plies[1].after;

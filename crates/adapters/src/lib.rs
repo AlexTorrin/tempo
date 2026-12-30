@@ -10,12 +10,13 @@ mod export;
 mod online;
 mod providers;
 pub use providers::{CancellationToken, Providers, Refresh, RefreshError};
+mod quick;
 mod reviews;
 pub use reviews::{Ply, Report};
 mod store;
 mod workspace;
 
-pub struct Library(sqlx::SqlitePool);
+pub struct Library(sqlx::SqlitePool, tokio::sync::Mutex<()>);
 
 pub struct Summary {
     pub revision: i64,
@@ -38,7 +39,7 @@ impl Library {
             .connect_with(options)
             .await?;
         sqlx::migrate!().run(&pool).await?;
-        Ok(Self(pool))
+        Ok(Self(pool, tokio::sync::Mutex::new(())))
     }
 
     pub async fn close(self) {
@@ -78,7 +79,7 @@ mod tests {
             .fetch_one(&library.0)
             .await
             .unwrap();
-        assert_eq!(version, 9);
+        assert_eq!(version, 10);
         sqlx::query("UPDATE _sqlx_migrations SET checksum=x'00' WHERE version=1")
             .execute(&library.0)
             .await

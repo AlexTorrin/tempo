@@ -134,6 +134,7 @@ async fn fen_is_a_study_and_manual_moves_are_verified() {
     let db = Library::open(dir.path()).await.unwrap();
     let fen = "7k/8/8/8/8/8/8/7K b - - 0 42";
     save(&db, Format::Fen, fen).await;
+    assert_eq!(db.pending_quick().await.unwrap(), 0);
     save(&db, Format::Manual, "e4 e5 Nf3").await;
     assert!(matches!(
         save(&db, Format::Manual, "e4 e5 e5").await[0].decision,
@@ -143,6 +144,7 @@ async fn fen_is_a_study_and_manual_moves_are_verified() {
         save(&db, Format::Fen, "invalid").await[0].decision,
         Decision::Rejected { ply: 0, .. }
     ));
+    assert_eq!(db.pending_quick().await.unwrap(), 1);
     let mut conn = inspect(&dir).await;
     let rows: Vec<(String, String)> = sqlx::query_as("SELECT kind,moves FROM games ORDER BY id")
         .fetch_all(&mut conn)

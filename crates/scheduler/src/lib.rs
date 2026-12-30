@@ -1,4 +1,4 @@
-//! One recurring job per tick. The caller owns persistence and the clock.
+//! One job per tick. The caller owns persistence and the clock.
 
 pub enum Outcome {
     Complete,
@@ -20,6 +20,14 @@ pub struct Deadline {
     pub failures: u8,
 }
 
+pub fn retry(now: i64, failures: u8) -> Deadline {
+    let failures = failures.saturating_add(1).min(7);
+    Deadline {
+        due: now.saturating_add((60 << (failures - 1)).min(3600)),
+        failures,
+    }
+}
+
 impl<Id: Copy> Recurring<Id> {
     /// Leave interrupted work due, including when the dispatch future is dropped.
     pub async fn dispatch<T>(
@@ -37,10 +45,7 @@ impl<Id: Copy> Recurring<Id> {
             Outcome::Complete => (self.interval_seconds, 0),
             Outcome::More => (1, 0),
             Outcome::RetryAt(at) => (at.saturating_sub(now).max(1), self.failures),
-            Outcome::Failed => {
-                let failures = self.failures.saturating_add(1).min(7);
-                ((60 << (failures - 1)).min(3600), failures)
-            }
+            Outcome::Failed => return Some(retry(now, self.failures)),
         };
         Some(Deadline {
             due: now.saturating_add(delay),

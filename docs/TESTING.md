@@ -272,3 +272,17 @@ and February twice in the request log, two distinct games, cursor 202602
 and a restored 15-minute deadline. The Lichess fixture checks malformed
 data, restart before retry, HTTP 429 and disconnect without automatic opt-in
 on reconnect. Run `cargo test --locked -p scheduler` for deadline boundaries.
+
+### 03B.2 · Automatic quick analysis
+
+Run `cargo test --locked -p adapters --test review automatic_ -- --nocapture`.
+The scripted UCI process waits during the second ply of 1.e4 c5. An interactive
+request interrupts it. Expect 1/2 verified, then 2/2 after reopening the
+profile with the same pinned build. A duplicate import leaves two checkpoints
+and no pending work. A separate bound-only search defers the failed game
+while the next game runs. Run
+`cargo test --locked -p adapters --test online --test library --test workspace`
+for shared games, rollback, restore, rejected records, studies and upgrades
+without a historical backlog. With a trusted local Stockfish, run
+`cargo run --locked -p adapters --example review_pass -- /usr/games/stockfish`.
+Expect one automatic pass, an empty queue, then deep and refresh results.

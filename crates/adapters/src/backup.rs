@@ -215,6 +215,7 @@ async fn replace(db: &mut Db, expected: i64, board: i64) -> Result<(), Error> {
     sqlx::raw_sql(
         "UPDATE main.review_generation SET generation=generation+1;
          DELETE FROM main.move_reviews;
+         DELETE FROM main.quick_jobs;
          DELETE FROM main.engine_runs;
          INSERT INTO main.engine_runs SELECT * FROM snapshot.engine_runs;
          DELETE FROM main.workspace;
@@ -235,6 +236,7 @@ async fn replace(db: &mut Db, expected: i64, board: i64) -> Result<(), Error> {
 BEGIN SELECT RAISE(ABORT, 'immutable import'); END;
          INSERT INTO main.imports SELECT * FROM snapshot.imports;
          INSERT INTO main.games SELECT * FROM snapshot.games;
+         INSERT INTO main.quick_jobs SELECT * FROM snapshot.quick_jobs;
          INSERT INTO main.accounts SELECT * FROM snapshot.accounts;
          INSERT INTO main.sync_cursors SELECT * FROM snapshot.sync_cursors;
          INSERT INTO main.sync_jobs SELECT * FROM snapshot.sync_jobs;

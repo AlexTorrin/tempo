@@ -170,6 +170,18 @@ pub(crate) async fn insert_record(
         .execute(&mut *db).await?.last_insert_rowid();
     if let Ok(game) = &record.parsed {
         insert_nodes(db, record_id, game).await?;
+        // The first immutable source remains the idempotency marker after completion.
+        query(
+            "INSERT INTO quick_jobs(game_id)
+             SELECT id FROM games WHERE id=? AND kind='game'
+             AND (SELECT min(id) FROM records WHERE game_id=games.id)=?
+             AND EXISTS(SELECT 1 FROM nodes WHERE record_id=? AND parent IS NOT NULL)",
+        )
+        .bind(game_id)
+        .bind(record_id)
+        .bind(record_id)
+        .execute(db)
+        .await?;
     }
     Ok(Saved {
         import_id,
