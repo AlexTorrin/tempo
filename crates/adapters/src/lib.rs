@@ -18,6 +18,7 @@ mod quick;
 mod reviews;
 pub use reviews::{Ply, Report};
 mod store;
+mod tools;
 mod workspace;
 
 pub struct Library(sqlx::SqlitePool, tokio::sync::Mutex<()>);

@@ -87,6 +87,14 @@ Planned verification slices (parent acceptance remains unchanged):
 ## 04B · Interactive agent
 Implement typed plugin registry and Rust loop. Ask for last rapid loss, open it, annotate a verified line, play and restore. Reject stale events. Render tool activity and cancellation.
 
+Planned verification slices (parent acceptance remains unchanged):
+
+1. Register typed build-time tools and dispatch a read-only `board.snapshot` against the real workspace. Verify permissions, session and revision guards, source identity, malformed data, timeout and cancellation.
+2. Search last rapid loss by account perspective and timestamp and open the exact source node through authorized tools. Cover ambiguous scope, incomplete metadata and stale writes.
+3. Resolve verified engine lines, annotate, play a temporary preview and restore. Reject mismatched evidence and obsolete events.
+4. Implement the bounded Rust turn loop, model integration, validation, deterministic fallback, activity and cancellation.
+5. Connect generated IPC and localized desktop conversation, activity and board playback. Demonstrate the complete request, recovery and restoration.
+
 ## 05A · Knowledge
 Compute before/after feature sets and verified tactical witnesses from CHESS_KNOWLEDGE. Test pinned defenders and special moves. Geometric attack alone never implies material gain.
 

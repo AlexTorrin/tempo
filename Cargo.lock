@@ -13,6 +13,7 @@ dependencies = [
  "httpdate",
  "libsqlite3-sys",
  "llm",
+ "plugins",
  "reqwest",
  "scheduler",
  "serde",
@@ -2581,6 +2582,18 @@ dependencies = [
  "quick-xml",
  "serde",
  "time",
+]
+
+[[package]]
+name = "plugins"
+version = "0.1.0"
+dependencies = [
+ "chess-core",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
 ]
 
 [[package]]

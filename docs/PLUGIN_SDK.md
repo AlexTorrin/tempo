@@ -3,6 +3,7 @@ Build-time registration. Tool manifests declare stable namespaced ID, version, i
 
 | Tool | Required input | Result |
 |---|---|---|
+| board.snapshot | revision | game, source record, typed node, revision and canonical FEN |
 | games.search | account scope, filters, cursor | IDs, summaries, next cursor |
 | board.open | gameId, nodeId, revision | authoritative snapshot |
 | analysis.compare | nodeId, legal candidate, budget | jobId or evidence IDs |

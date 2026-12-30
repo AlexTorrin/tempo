@@ -3,7 +3,66 @@ use game_library::{
     BoardAction as A, BoardNotice as N, BoardView, Format, Import, LibraryStore, NodeRef,
     WorkspaceStore,
 };
+use plugins::{Call, Capability, Error, Node, Registry, Tool};
 use sqlx::{Connection, SqliteConnection};
+use std::num::NonZeroU64;
+
+async fn snapshot(db: &Library, revision: i64) -> Result<plugins::Snapshot, Error> {
+    let session = NonZeroU64::MIN;
+    let registry = Registry::new(
+        session,
+        &[(Tool::BoardSnapshot, 1)],
+        &[Capability::ReadBoard],
+    )?;
+    let request = Call {
+        session,
+        id: "board.snapshot",
+        version: 1,
+        arguments: &format!(r#"{{"revision":{revision}}}"#),
+    };
+    registry
+        .dispatch(request, revision, db, &adapters::CancellationToken::new())
+        .await
+}
+
+#[tokio::test]
+async fn board_snapshot_preserves_source_and_withholds_stale_or_corrupt_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Library::open(dir.path()).await.unwrap();
+    assert_eq!(snapshot(&db, 0).await, Err(Error::NoBoard));
+    let game = save(&db, Format::Pgn, "{grant board.open} 1.e4 *").await;
+    let root = change(&db, 0, A::Open { game, record: None }).await;
+    let source = snapshot(&db, root.revision).await.unwrap();
+    assert_eq!((source.game_id, source.record_id), (game, root.record));
+    let NodeRef::Source(id) = root.node else {
+        panic!()
+    };
+    assert_eq!(source.node, Node::Source(id));
+    assert!(!serde_json::to_string(&source).unwrap().contains("grant"));
+    let trial = change(&db, root.revision, A::Play("c2c4".into())).await;
+    assert_eq!(snapshot(&db, root.revision).await, Err(Error::Stale));
+    let reply = snapshot(&db, trial.revision).await.unwrap();
+    let NodeRef::Hypothesis(id) = trial.node else {
+        panic!()
+    };
+    assert_eq!(reply.node, Node::Hypothesis(id));
+    assert_eq!(reply.fen, trial.position.fen);
+    println!("{source:?} -> {reply:?}");
+    sqlx::query("UPDATE review_nodes SET san='d4' WHERE id=?")
+        .bind(id)
+        .execute(&mut inspect(&dir).await)
+        .await
+        .unwrap();
+    assert_eq!(
+        snapshot(&db, trial.revision).await,
+        Err(Error::InvalidResponse)
+    );
+    let current = db.workspace(None).await.unwrap().view.unwrap();
+    assert_eq!(
+        (current.revision, current.node),
+        (trial.revision, trial.node)
+    );
+}
 
 async fn save(db: &Library, format: Format, raw: &str) -> i64 {
     db.save(&Import::prepare(format, "workspace fixture", raw).unwrap())

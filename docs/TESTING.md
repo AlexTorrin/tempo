@@ -15,6 +15,16 @@ Follow LINUX.md once online. The pnpm install policy allows esbuild and leaves L
 
 ## Required regressions
 
+### 04B.1 compiled tools and board snapshot
+
+Run `cargo test --locked -p plugins` to verify registry policy, generated
+schema fields, bounded JSON, stale replies, cancellation and virtual deadlines.
+Run `cargo test --locked -p adapters --test workspace board_snapshot -- --nocapture`
+to inspect both snapshots from a temporary SQLite library. Expect source 1 at
+revision 1 and hypothesis 1 at revision 2 after c4, with Black to move. The
+test rejects the old request and a corrupted SAN path, then checks the cursor.
+No engine, model or account is required.
+
 ### 04A.1 local model negotiation
 
 Run `cargo test --locked -p adapters --test lm_studio -- --nocapture` for
