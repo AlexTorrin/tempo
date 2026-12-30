@@ -267,6 +267,128 @@ test("a late matched search response cannot replace the newer query", async () =
   screen.getByDisplayValue("New");
 });
 
+test("offline schedule and automatic review controls keep the queue visible on failure", async () => {
+  const user = userEvent.setup();
+  function respond(
+    minutes: number | null,
+    nodes: number | null,
+    account_result: string | null,
+  ) {
+    vi.mocked(invoke).mockImplementationOnce((_command, args) => {
+      const { input } = args as { input: object };
+      return Promise.resolve({
+        ...input,
+        accounts: [
+          {
+            site: "Lichess",
+            username: "Alice",
+            white: "1",
+            black: "0",
+            minutes,
+          },
+        ],
+        offline: true,
+        account_result,
+        progress: {
+          pending: "1",
+          nodes,
+          running: !!nodes,
+          failed: false,
+          syncing: false,
+          sync_failed: false,
+        },
+        games: "1",
+        studies: "0",
+        notice: "Ready",
+        rows: [],
+        entries: [],
+        next: null,
+      });
+    });
+  }
+  respond(null, null, null);
+  render(<App />);
+  const schedule = await screen.findByLabelText(/Автообновление .*Alice/);
+  respond(15, null, "Scheduled");
+  await user.selectOptions(schedule, "15");
+  expect(vi.mocked(invoke).mock.calls.at(-1)?.[1]).toMatchObject({
+    input: {
+      action: {
+        Accounts: {
+          Schedule: { site: "Lichess", username: "Alice", minutes: 15 },
+        },
+      },
+    },
+  });
+  await screen.findByText("Расписание сохранено.");
+  respond(15, null, "SelectEngine");
+  await user.click(screen.getByText("Включить авторазбор"));
+  await screen.findByText(/Сначала откройте партию/);
+  screen.getByText(/Партий в очереди .*: 1/);
+  respond(15, 20000, "QuickStarted");
+  await user.click(screen.getByText("Включить авторазбор"));
+  await screen.findByText(/Идёт разбор партии/);
+  respond(15, null, "QuickPaused");
+  await user.click(screen.getByText("Приостановить авторазбор"));
+  await screen.findByText("Включить авторазбор");
+  expect(vi.mocked(invoke).mock.calls.at(-1)?.[1]).toMatchObject({
+    input: { action: { Accounts: "PauseQuick" } },
+  });
+});
+
+test("progress retries without replacing drafts or undoing pause with a late read", async () => {
+  const user = userEvent.setup();
+  const reply = (args: unknown, nodes: number | null) => ({
+    ...libraryResponse(args),
+    accounts: [],
+    offline: true,
+    progress: {
+      pending: "1",
+      nodes,
+      running: false,
+      failed: false,
+      syncing: false,
+      sync_failed: false,
+    },
+  });
+  let late = () => {};
+  vi.mocked(invoke)
+    .mockImplementationOnce((_, args) => Promise.resolve(reply(args, 20000)))
+    .mockRejectedValueOnce(new Error("storage"))
+    .mockImplementationOnce(
+      (_, args) =>
+        new Promise((resolve) => {
+          late = () => resolve(reply(args, 20000));
+        }),
+    )
+    .mockImplementationOnce((_, args) => Promise.resolve(reply(args, null)));
+  vi.useFakeTimers();
+  try {
+    await act(async () => {
+      render(<App />);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    screen.getByText(/Прогресс недоступен/);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+  await user.type(screen.getByLabelText("Публичное имя игрока"), "Alice");
+  await user.click(screen.getByText("Приостановить авторазбор"));
+  await act(async () => {
+    late();
+    await Promise.resolve();
+  });
+  screen.getByText("Включить авторазбор");
+  screen.getByDisplayValue("Alice");
+  expect(screen.queryByText(/Прогресс недоступен/)).toBeNull();
+});
+
 test("manual refresh retries, reports partial progress and ignores late replies after going offline", async () => {
   const user = userEvent.setup();
   const account = {

@@ -49,6 +49,54 @@ export function useLibrary() {
   const [report, setReport] = useState("");
   const [query, setQuery] = useState(initialQuery);
   const generation = useRef(0);
+  const [statusFailed, setStatusFailed] = useState(false);
+
+  useEffect(() => {
+    if (pending || !reply?.progress) return;
+    const scheduled = !reply.offline && reply.accounts.some((a) => a.minutes);
+    if (!scheduled && !reply.progress.nodes) return;
+    const active = generation.current;
+    let disposed = false;
+    let timer = window.setTimeout(update, 3000);
+    function update() {
+      if (!reply) return;
+      void localLibrary(reply.revision, null, query).then(
+        ({
+          progress,
+          accounts,
+          games,
+          studies,
+          entries,
+          next,
+          revision,
+          offline,
+        }) => {
+          if (disposed || generation.current !== active) return;
+          setStatusFailed(false);
+          setReply({
+            ...reply,
+            progress,
+            accounts,
+            games,
+            studies,
+            entries,
+            next,
+            revision,
+            offline,
+          });
+        },
+        () => {
+          if (disposed || generation.current !== active) return;
+          setStatusFailed(true);
+          timer = window.setTimeout(update, 3000);
+        },
+      );
+    }
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+    };
+  }, [reply, pending, query]);
 
   async function send(
     source: Source | null,
@@ -72,6 +120,7 @@ export function useLibrary() {
       );
       if (active !== generation.current) return;
       setReply(result);
+      setStatusFailed(false);
       setReport(source?.label ?? "");
     } catch {
       if (active === generation.current) setFailure(text.failed);
@@ -114,6 +163,7 @@ export function useLibrary() {
   }
   return {
     reply,
+    statusFailed,
     failure,
     pending,
     refreshing,
@@ -368,6 +418,7 @@ export function Games({ library: l }: { library: Model }) {
       </div>
       {l.reply?.accounts && (
         <Accounts
+          statusFailed={l.statusFailed}
           reply={l.reply}
           pending={l.pending}
           refreshing={l.refreshing}

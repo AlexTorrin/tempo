@@ -286,3 +286,20 @@ for shared games, rollback, restore, rejected records, studies and upgrades
 without a historical backlog. With a trusted local Stockfish, run
 `cargo run --locked -p adapters --example review_pass -- /usr/games/stockfish`.
 Expect one automatic pass, an empty queue, then deep and refresh results.
+
+### 03B.3 · Desktop workers
+
+Run `cargo test --locked -p desktop background_ -- --nocapture`. The loopback
+test rejects four minutes, interrupts a scheduled Lichess request offline,
+reopens the profile and resumes the 15-minute schedule after explicit consent.
+Expect one game and one pending review. Shutdown interrupts the next request.
+The Unix fixture checks session ownership, node limits and that pause waits
+for Stockfish to quit while keeping its game queued.
+
+In Games, keep the network off, add Alice and choose 15 minutes. Restart:
+the interval remains, with no network permission. Switch the interval off
+before enabling the network to avoid contacting a real account. Import a
+manual game, open it and select a trusted Stockfish. Enable automatic review
+at 20,000 nodes, watch the queue drain and load the saved review. Pause,
+restart and verify the review remains available. The native smoke uses a
+scripted engine; the HTTP tests never use production endpoints.

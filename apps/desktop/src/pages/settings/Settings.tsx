@@ -97,7 +97,7 @@ function Backups({ reply, pending, failure, backup }: Controls) {
       ) : (
         reply && (
           <Snapshot
-            key={reply.request}
+            key={`${reply.request}:${reply.revision}`}
             reply={reply}
             backup={backup}
             listed={listed}

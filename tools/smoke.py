@@ -127,6 +127,9 @@ while read -r line; do
         test -f retry || exit 1
         wdl='200 600 200'
         case "$position $line" in
+            *'moves d2d4 d7d5 '*) move=g1f3 ;;
+            *'moves d2d4 '*) move=d7d5 ;;
+            *'searchmoves d2d4') move=d2d4 ;;
             *'moves c2c4 '*) move=e7e5 ;;
             *'moves e2e4 e7e5 '*) move=g1f3 ;;
             *'moves e2e4 '*'searchmoves e7e5') move=e7e5; wdl='0 400 600' ;;
@@ -166,6 +169,11 @@ done
     click(app, "Пересчитать 2 · e7e5")
     wait_for(app, named("Stockfish #6"))
     print("Native review: source e4 e5 from c4, Black blunder, fresh root #6")
+    click(app, "Включить авторазбор")
+    wait_for(app, named("Партий в очереди с учётом повторных попыток: 0"))
+    click(app, "Приостановить авторазбор")
+    wait_for(app, named("Включить авторазбор"))
+    print("Native background: drained two games offline and paused")
     executable.write_text("changed")
     click(app, "Анализировать позицию")
     wait_for(app, named("снова выберите Stockfish"))

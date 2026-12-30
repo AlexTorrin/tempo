@@ -4,13 +4,23 @@ import "../apps/desktop/src/app/style.css";
 
 const library = {
   refreshing: "",
+  statusFailed: false,
   reply: {
+    progress: {
+      pending: "1",
+      nodes: null,
+      running: false,
+      failed: false,
+      syncing: false,
+      sync_failed: false,
+    },
     accounts: [
       {
         site: "Lichess" as const,
         username: "A_long_public_username_for_narrow_screens",
         white: "0",
         black: "0",
+        minutes: 15,
       },
     ],
     offline: true,

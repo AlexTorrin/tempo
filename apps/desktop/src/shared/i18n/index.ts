@@ -1,7 +1,26 @@
 const en = {
+  schedule: "Automatic refresh (minutes)",
+  unscheduled: "Off",
+  Scheduled: "Schedule saved.",
+  InvalidSchedule: "Check the account and interval (5–1440 minutes).",
+  QuickStarted: "Automatic review enabled.",
+  QuickPaused: "Automatic review paused.",
+  SelectEngine: "Open a game and select a trusted Stockfish first.",
+  autoReview: "Automatic review of new games",
+  quickHint:
+    "Runs locally this session with Stockfish: 1 thread, 16 MiB, one line.",
+  remaining: "Games pending, including retries",
+  startQuick: "Enable automatic review",
+  pauseQuick: "Pause automatic review",
+  quickRunning: "Reviewing a game",
+  quickWaiting: "Waiting for the next game or retry",
+  syncRunning: "Checking schedules and downloading games",
+  syncFailed: "Scheduled refresh failed. Check the account. Tempo will retry.",
+  quickFailed: "Review failed. Check Stockfish. The game remains queued.",
+  statusFailed: "Progress unavailable. Retrying…",
   accounts: "Public games",
   syncHint:
-    "Starts offline. Refresh sends the username to the selected platform to download finished games. Disconnecting keeps games and progress.",
+    "Starts offline. Enabling the network resumes saved schedules. Refresh sends the username to the selected platform to download finished games. Disconnecting keeps games and progress.",
   enableNetwork: "Offline · Enable network",
   stopNetwork: "Stop refresh and go offline",
   username: "Public username",
@@ -217,9 +236,30 @@ const en = {
 };
 
 const ru: Partial<typeof en> = {
+  schedule: "Автообновление (минуты)",
+  unscheduled: "Выключено",
+  Scheduled: "Расписание сохранено.",
+  InvalidSchedule: "Проверьте аккаунт и интервал (5–1440 минут).",
+  QuickStarted: "Авторазбор включён.",
+  QuickPaused: "Авторазбор приостановлен.",
+  SelectEngine: "Сначала откройте партию и выберите доверенный Stockfish.",
+  autoReview: "Авторазбор новых партий",
+  quickHint:
+    "Локально до конца сеанса: Stockfish, 1 поток, 16 МиБ, один вариант.",
+  remaining: "Партий в очереди с учётом повторных попыток",
+  startQuick: "Включить авторазбор",
+  pauseQuick: "Приостановить авторазбор",
+  quickRunning: "Идёт разбор партии",
+  quickWaiting: "Ожидание новой партии или повторной попытки",
+  syncRunning: "Проверяем расписание и загружаем партии",
+  syncFailed:
+    "Ошибка автообновления. Проверьте аккаунт. Tempo повторит попытку.",
+  quickFailed:
+    "Ошибка разбора. Проверьте Stockfish. Партия осталась в очереди.",
+  statusFailed: "Прогресс недоступен. Повторяем запрос…",
   accounts: "Публичные партии",
   syncHint:
-    "При запуске сеть выключена. При обновлении Tempo передаёт имя игрока выбранной платформе и загружает завершённые партии. При отключении аккаунта партии и прогресс сохраняются.",
+    "При запуске сеть выключена. Включение сети возобновляет обновления по расписанию. При обновлении Tempo передаёт имя игрока выбранной платформе и загружает завершённые партии. При отключении аккаунта партии и прогресс сохраняются.",
   enableNetwork: "Офлайн · Включить сеть",
   stopNetwork: "Остановить обновление и выключить сеть",
   username: "Публичное имя игрока",

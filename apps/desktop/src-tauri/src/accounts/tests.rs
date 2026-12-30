@@ -24,6 +24,137 @@ fn refresh(site: &str, username: &str) -> Value {
     json!({"Accounts":{"Refresh":{"site":site,"username":username}}})
 }
 
+#[tokio::test]
+async fn background_offline_restart_and_shutdown() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let new_service = || Accounts {
+        providers: OnceLock::from(
+            Providers::loopback(server.local_addr().unwrap().port()).unwrap(),
+        ),
+        ..Default::default()
+    };
+    let schedule = |minutes| json!({"Accounts":{"Schedule":{"site":"Lichess","username":"Alice","minutes":minutes}}});
+    let online = || json!({"Accounts":"Online"});
+    let first = async {
+        let db = Library::open(dir.path()).await.unwrap();
+        let service = new_service();
+        let send = |action| call(&db, &service, action);
+        send(configure("Lichess", "Alice", true)).await;
+        assert_eq!(send(schedule(4)).await["account_result"], "InvalidSchedule");
+        assert_eq!(send(schedule(15)).await["accounts"][0]["minutes"], 15);
+        send(online()).await;
+        tokio::join!(service.tick(&db), async {
+            let (_socket, _) = server.accept().await.unwrap();
+            assert_eq!(send(Value::Null).await["progress"]["syncing"], true);
+            assert_eq!(send(json!({"Accounts":"Offline"})).await["offline"], true);
+        });
+        service.close().await;
+    };
+    timeout(Duration::from_secs(5), first).await.unwrap();
+    let db = Library::open(dir.path()).await.unwrap();
+    let service = new_service();
+    let send = |action| call(&db, &service, action);
+    let resume = async {
+        assert!(service.offline());
+        service.tick(&db).await;
+        assert_eq!(send(online()).await["accounts"][0]["minutes"], 15);
+        let game = json!({"id":"ABC12345","variant":"standard","createdAt":1700100000000_i64,
+            "status":"resign","pgn":"[White \"Alice\"]\n[Black \"Bob\"]\n\n1.e4 e5 1-0\n"});
+        tokio::join!(
+            service.tick(&db),
+            serve(&server, "/api/games/user/Alice", game)
+        );
+        service.tick(&db).await;
+        let snapshot = send(json!({"Accounts":{"StartQuick":{"nodes":20000}}})).await;
+        assert_eq!(snapshot["account_result"], "SelectEngine");
+        assert_eq!(snapshot["games"], "1");
+        assert_eq!(snapshot["progress"]["pending"], "1");
+        println!(
+            "After restart: {} {}",
+            snapshot["accounts"], snapshot["progress"]
+        );
+        send(json!({"Accounts":{"Schedule":{"site":"Lichess","username":"Alice","minutes":null}}}))
+            .await;
+        send(schedule(5)).await;
+        tokio::join!(service.tick(&db), async {
+            let (_socket, _) = server.accept().await.unwrap();
+            service.close().await;
+        });
+        assert_eq!(send(online()).await["offline"], true);
+    };
+    timeout(Duration::from_secs(5), resume).await.unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn background_pause_drains_engine_and_keeps_job() {
+    use game_library::{Format, Import, LibraryStore};
+    use std::{fs, os::unix::fs::PermissionsExt};
+    let dir = tempfile::tempdir().unwrap();
+    let db = Library::open(dir.path()).await.unwrap();
+    db.save(&Import::prepare(Format::Manual, "test", "e4").unwrap())
+        .await
+        .unwrap();
+    let executable = dir.path().join("engine");
+    fs::write(
+        &executable,
+        r#"#!/bin/sh
+while read -r line; do
+ case "$line" in
+    uci)
+        echo 'id name Stockfish test'
+        echo 'option name Hash type spin default 16 min 1 max 64'
+        echo 'option name Threads type spin default 1 min 1 max 4'
+        echo 'option name MultiPV type spin default 1 min 1 max 3'
+        echo uciok ;;
+    isready) echo readyok ;;
+    'go nodes 20000') touch "$0.started" ;;
+    stop) echo bestmove e2e4 ;;
+    quit) touch "$0.done"; exit 0 ;;
+ esac
+done
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
+    let queue = engine::Queue::pinned(
+        engine::Installation {
+            executable,
+            networks: vec![],
+        },
+        db.engine_cache(),
+        1,
+        16,
+    )
+    .await
+    .unwrap();
+    let service = Accounts::default();
+    service.quick.install("test".into(), queue).await;
+    assert!(!service.quick.start("other", 20000).await);
+    assert!(!service.quick.start("test", 0).await);
+    let send = |action| call(&db, &service, action);
+    assert_eq!(
+        send(json!({"Accounts":{"StartQuick":{"nodes":20000}}})).await["account_result"],
+        "QuickStarted"
+    );
+    let pause = async {
+        while !dir.path().join("engine.started").exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let reply = send(json!({"Accounts":"PauseQuick"})).await;
+        assert!(dir.path().join("engine.done").exists());
+        assert_eq!(reply["progress"]["running"], false);
+        assert_eq!(reply["progress"]["pending"], "1");
+        assert_eq!(reply["progress"]["nodes"], Value::Null);
+    };
+    timeout(Duration::from_secs(5), async {
+        tokio::join!(service.quick.tick(&db), pause)
+    })
+    .await
+    .unwrap();
+}
+
 async fn serve(server: &TcpListener, path: &str, body: Value) {
     let (socket, _) = server.accept().await.unwrap();
     let mut socket = BufReader::new(socket);
@@ -71,7 +202,7 @@ async fn manual_import_through_library_ipc() {
         "Unchanged"
     );
     assert!(matches!(
-        service.run(&db, 0, &AccountAction::Online).await,
+        service.run(&db, "test", 0, &AccountAction::Online).await,
         Ok(Outcome::Stale)
     ));
     let alice = refresh("Lichess", "Alice");

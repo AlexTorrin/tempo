@@ -18,7 +18,7 @@ analysis = { path = "../../../crates/analysis", version = "0.1.0" }
 engine = { path = "../../../crates/engine", version = "0.1.0" }
 adapters = { path = "../../../crates/adapters", version = "0.1.0" }
 game-library = { path = "../../../crates/game-library", version = "0.1.0" }
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["sync", "time", "macros"] }
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2.13.1", features = [] }
 ts-rs = "12.0.1"

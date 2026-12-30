@@ -9,6 +9,7 @@ use ts_rs::TS;
 
 #[derive(Default)]
 pub struct Service {
+    pub accounts: crate::accounts::Accounts,
     pub selected: Mutex<Option<Selection>>,
     active: Mutex<Option<(String, String, CancellationToken)>>,
 }
@@ -181,6 +182,10 @@ impl Service {
                 networks: vec![],
             };
             let queue = Queue::pinned(installation, db.engine_cache(), 16, 512).await?;
+            self.accounts
+                .quick
+                .install(input.session.clone(), queue.clone())
+                .await;
             *selected = Some(Selection {
                 session: input.session.clone(),
                 id: input.request.clone(),

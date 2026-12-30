@@ -159,6 +159,7 @@ pub struct Row {
 
 #[derive(Serialize, TS)]
 pub struct LibraryReply {
+    progress: crate::background::Progress,
     accounts: Vec<AccountRow>,
     offline: bool,
     account_result: Option<AccountResult>,
@@ -351,14 +352,16 @@ pub async fn dispatch(
         .map(WorkspaceInput::validated)
         .transpose()?;
     let _restore = if matches!(input.action, Some(LibraryAction::Restore { .. })) {
-        Some(accounts.drain().await)
+        Some(accounts.stop_all().await)
     } else {
         None
     };
     let account_result = match &input.action {
-        Some(LibraryAction::Accounts(action)) => {
-            Some(accounts.run(db, number(&input.revision)?, action).await?)
-        }
+        Some(LibraryAction::Accounts(action)) => Some(
+            accounts
+                .run(db, &input.session, number(&input.revision)?, action)
+                .await?,
+        ),
         _ => None,
     };
     let mut backups = vec![];
@@ -381,6 +384,7 @@ pub async fn dispatch(
     }
     let (summary, page) = db.browse(&search).await.map_err(|_| ())?;
     Ok(LibraryReply {
+        progress: accounts.progress(db).await?,
         accounts: crate::accounts::rows(db).await?,
         offline: accounts.offline(),
         account_result,

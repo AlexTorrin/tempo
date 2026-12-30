@@ -1,3 +1,4 @@
+use crate::background::{Progress, Quick};
 use adapters::{CancellationToken, Library, Providers, Refresh, RefreshError};
 use game_library::Platform;
 use serde::{Deserialize, Serialize};
@@ -23,6 +24,15 @@ impl From<Site> for Platform {
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub enum AccountAction {
+    PauseQuick,
+    StartQuick {
+        nodes: u32,
+    },
+    Schedule {
+        site: Site,
+        username: String,
+        minutes: Option<u16>,
+    },
     Offline,
     Online,
     Configure {
@@ -38,6 +48,7 @@ pub enum AccountAction {
 
 #[derive(Serialize, TS)]
 pub struct AccountRow {
+    minutes: Option<u16>,
     site: Site,
     username: String,
     white: String,
@@ -51,6 +62,7 @@ pub async fn rows(db: &Library) -> Result<Vec<AccountRow>, ()> {
         .map_err(|_| ())?
         .into_iter()
         .map(|a| AccountRow {
+            minutes: a.sync_minutes.map(|m| m as u16),
             site: match a.platform {
                 Platform::Lichess => Site::Lichess,
                 Platform::ChessCom => Site::ChessCom,
@@ -64,6 +76,11 @@ pub async fn rows(db: &Library) -> Result<Vec<AccountRow>, ()> {
 
 #[derive(Serialize, TS)]
 pub enum AccountResult {
+    Scheduled,
+    InvalidSchedule,
+    QuickStarted,
+    QuickPaused,
+    SelectEngine,
     Offline,
     Online,
     Connected,
@@ -111,11 +128,68 @@ impl From<Result<Refresh, RefreshError>> for Outcome {
 
 #[derive(Default)]
 pub struct Accounts {
+    pub quick: Quick,
+    pub shutdown: CancellationToken,
+    scheduled: Mutex<Option<CancellationToken>>,
+    sync_failed: std::sync::atomic::AtomicBool,
+    controls: Mutex<()>,
     providers: OnceLock<Providers>,
     gate: Mutex<()>,
 }
 
 impl Accounts {
+    pub async fn progress(&self, db: &Library) -> Result<Progress, ()> {
+        let mut status = self.quick.progress(db).await?;
+        status.syncing = self.scheduled.lock().await.is_some();
+        status.sync_failed = self.sync_failed.load(std::sync::atomic::Ordering::Relaxed);
+        Ok(status)
+    }
+
+    pub async fn tick(&self, db: &Library) {
+        let Some(api) = self.providers.get().filter(|api| !api.offline()) else {
+            return;
+        };
+        let mut scheduled = self.scheduled.lock().await;
+        let Ok(_guard) = self.gate.try_lock() else {
+            return;
+        };
+        let token = self.shutdown.child_token();
+        *scheduled = Some(token.clone());
+        drop(scheduled);
+        let result = api.sync_tick(db, &token).await;
+        *self.scheduled.lock().await = None;
+        if !matches!(
+            result,
+            Ok(None) | Err(RefreshError::Offline | RefreshError::Cancelled)
+        ) {
+            self.sync_failed
+                .store(result.is_err(), std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    pub async fn close(&self) {
+        self.shutdown.cancel();
+        drop(self.stop_all().await);
+    }
+
+    pub async fn stop_all(&self) -> (MutexGuard<'_, ()>, MutexGuard<'_, ()>) {
+        let controls = self.controls.lock().await;
+        let (network, ()) = tokio::join!(self.drain(), self.quick.pause());
+        self.sync_failed
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+        (controls, network)
+    }
+
+    async fn foreground(&self) -> Option<MutexGuard<'_, ()>> {
+        let scheduled = self.scheduled.lock().await;
+        if let Some(token) = scheduled.as_ref() {
+            token.cancel();
+            drop(scheduled);
+            return Some(self.gate.lock().await);
+        }
+        self.gate.try_lock().ok()
+    }
+
     pub fn offline(&self) -> bool {
         self.providers.get().is_none_or(Providers::offline)
     }
@@ -135,6 +209,7 @@ impl Accounts {
     pub async fn run(
         &self,
         db: &Library,
+        session: &str,
         revision: i64,
         action: &AccountAction,
     ) -> Result<Outcome, ()> {
@@ -142,11 +217,61 @@ impl Accounts {
             drop(self.drain().await);
             return Ok(Outcome::Offline);
         }
-        let Ok(_guard) = self.gate.try_lock() else {
+        if matches!(
+            action,
+            AccountAction::StartQuick { .. } | AccountAction::PauseQuick
+        ) {
+            let _controls = self.controls.lock().await;
+            if let AccountAction::StartQuick { nodes } = action {
+                if self.shutdown.is_cancelled()
+                    || db.summary().await.map_err(|_| ())?.revision != revision
+                {
+                    return Ok(Outcome::Stale);
+                }
+                return Ok(if self.quick.start(session, *nodes).await {
+                    Outcome::QuickStarted
+                } else {
+                    Outcome::SelectEngine
+                });
+            }
+            self.quick.pause().await;
+            return Ok(Outcome::QuickPaused);
+        }
+        self.network_action(db, revision, action).await
+    }
+
+    async fn network_action(
+        &self,
+        db: &Library,
+        revision: i64,
+        action: &AccountAction,
+    ) -> Result<Outcome, ()> {
+        let Some(_guard) = self.foreground().await else {
             return Ok(Outcome::Stale);
         };
+        if self.shutdown.is_cancelled() {
+            return Ok(Outcome::Interrupted);
+        }
         match action {
-            AccountAction::Offline => unreachable!(),
+            AccountAction::Offline
+            | AccountAction::StartQuick { .. }
+            | AccountAction::PauseQuick => unreachable!(),
+            AccountAction::Schedule {
+                site,
+                username,
+                minutes,
+            } => Ok(
+                match db
+                    .schedule_sync(revision, (*site).into(), username, minutes.map(i64::from))
+                    .await
+                {
+                    Ok(None) => Outcome::Stale,
+                    Ok(Some(true)) => Outcome::Scheduled,
+                    Ok(Some(false)) => Outcome::Unchanged,
+                    Err(RefreshError::Storage) => Outcome::StorageFailure,
+                    Err(_) => Outcome::InvalidSchedule,
+                },
+            ),
             AccountAction::Configure {
                 site,
                 username,
