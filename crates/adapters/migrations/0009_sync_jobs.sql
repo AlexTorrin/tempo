@@ -1,0 +1,8 @@
+CREATE TABLE sync_jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id INTEGER NOT NULL UNIQUE REFERENCES accounts(id),
+    minutes INTEGER NOT NULL CHECK(minutes BETWEEN 5 AND 1440),
+    due INTEGER NOT NULL DEFAULT 0 CHECK(due >= 0),
+    failures INTEGER NOT NULL DEFAULT 0 CHECK(failures BETWEEN 0 AND 7)
+);
+CREATE INDEX sync_due ON sync_jobs(due, id);

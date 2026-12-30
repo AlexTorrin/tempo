@@ -158,8 +158,9 @@ async fn migration_connects_existing_accounts_and_reconnect_preserves_progress()
     db.close().await;
     let mut conn = inspect(dir.path()).await;
     sqlx::raw_sql(
-        "ALTER TABLE accounts DROP COLUMN connected;
-        DELETE FROM _sqlx_migrations WHERE version=8;
+        "DROP TABLE sync_jobs;
+        ALTER TABLE accounts DROP COLUMN connected;
+        DELETE FROM _sqlx_migrations WHERE version>=8;
         INSERT INTO sync_cursors SELECT id,123,1 FROM accounts;",
     )
     .execute(&mut conn)

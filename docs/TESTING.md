@@ -261,3 +261,14 @@ refreshing a real account. Restart and disconnect. Add `alice` to recover
 `Alice`. The native smoke covers invalid input, toggling, backup, restart and
 disconnect. The shell Vitest fixture uses the Chess.com selector, keyboard
 submission, failed refresh, partial retry and cancellation with a late reply.
+
+### 03B.1 · Scheduled refresh
+
+Run `cargo test --locked -p adapters --lib scheduled_ -- --nocapture`.
+The loopback Chess.com fixture holds February open after saving January.
+Going offline interrupts the request. Reopen SQLite, check that offline
+produces no traffic, enable networking and dispatch again. Expect January
+and February twice in the request log, two distinct games, cursor 202602
+and a restored 15-minute deadline. The Lichess fixture checks malformed
+data, restart before retry, HTTP 429 and disconnect without automatic opt-in
+on reconnect. Run `cargo test --locked -p scheduler` for deadline boundaries.

@@ -7,20 +7,22 @@ pub struct Account {
     pub username: String,
     pub white: i64,
     pub black: i64,
+    pub sync_minutes: Option<i64>,
 }
 
 impl Library {
     pub async fn accounts(&self) -> Result<Vec<Account>, Error> {
-        let rows: Vec<(String, String, i64, i64)> = query_as(
+        let rows: Vec<(String, String, i64, i64, Option<i64>)> = query_as(
             "SELECT a.platform,a.username,count(*) FILTER(WHERE is_white=1),
-             count(*) FILTER(WHERE is_white=0) FROM accounts a
+             count(*) FILTER(WHERE is_white=0),j.minutes FROM accounts a
+             LEFT JOIN sync_jobs j ON j.account_id=a.id
              LEFT JOIN account_games g ON g.account_id=a.id WHERE connected=1
              GROUP BY a.id ORDER BY a.platform,a.username",
         )
         .fetch_all(&self.0)
         .await?;
         rows.into_iter()
-            .map(|(site, username, white, black)| {
+            .map(|(site, username, white, black, sync_minutes)| {
                 let platform = match site.as_str() {
                     "lichess" => Platform::Lichess,
                     "chess.com" => Platform::ChessCom,
@@ -31,6 +33,7 @@ impl Library {
                     username,
                     white,
                     black,
+                    sync_minutes,
                 })
             })
             .collect()
@@ -65,6 +68,10 @@ impl Library {
             .rows_affected()
             != 0;
         if changed {
+            if !connected {
+                query("DELETE FROM sync_jobs WHERE account_id IN (SELECT id FROM accounts WHERE connected=0)")
+                    .execute(&mut *tx).await?;
+            }
             query("UPDATE collection_state SET revision=revision+1")
                 .execute(&mut *tx)
                 .await?;

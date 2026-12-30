@@ -12,6 +12,140 @@ const BASE: &str = "https://api.chess.com/pub/player/alice/games";
 
 struct Server(TcpListener);
 
+async fn enable(db: &Library, site: Platform) {
+    let rev = db.summary().await.unwrap().revision;
+    db.configure_account(rev, site, "Alice", true)
+        .await
+        .unwrap();
+    assert_eq!(
+        db.schedule_sync(rev + 1, site, "alice", Some(15))
+            .await
+            .unwrap(),
+        Some(true)
+    );
+}
+
+async fn deadline(db: &Library) -> (i64, u8) {
+    query_as("SELECT due,failures FROM sync_jobs")
+        .fetch_one(&db.0)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn scheduled_archive_offline_restart_and_restore() {
+    let (dir, db, api, server, token) = setup().await;
+    enable(&db, ChessCom).await;
+    let index =
+        json!({"archives":[format!("{BASE}/2026/01"),format!("{BASE}/2026/02")]}).to_string();
+    let jan = json!({"games":[{"rules":"chess","url":"https://www.chess.com/game/live/42","end_time":42,"pgn":PGN}]}).to_string();
+    let feb = jan.replace("live/42", "live/43");
+    let send_first = async || {
+        server
+            .send("/pub/player/alice/games/archives", &index)
+            .await;
+        server.send("/pub/player/alice/games/2026/01", &jan).await;
+    };
+    let path = "/pub/player/alice/games/2026/02";
+    let (result, ()) = tokio::join!(api.sync_tick(&db, &token), async {
+        send_first().await;
+        let _held = server.accept(path).await;
+        assert!(api.sync_tick(&db, &token).await.unwrap().is_none());
+        api.set_offline(true);
+    });
+    assert_eq!(result.unwrap_err(), Error::Offline);
+    assert_eq!(deadline(&db).await, (0, 0));
+    assert_eq!(positions(&db).await, [("Alice".into(), 202601)]);
+    assert_eq!(db.summary().await.unwrap().games, 1);
+    db.close().await;
+    let db = Library::open(dir.path()).await.unwrap();
+    assert_eq!(
+        api.sync_tick(&db, &token).await.unwrap_err(),
+        Error::Offline
+    );
+    server.quiet().await;
+    api.set_offline(false);
+    let start = http::now().as_secs() as i64;
+    let (result, ()) = tokio::join!(api.sync_tick(&db, &token), async {
+        send_first().await;
+        server.send(path, &feb).await;
+    });
+    assert_eq!(result.unwrap().unwrap().processed, 2);
+    assert_eq!(positions(&db).await, [("Alice".into(), 202602)]);
+    let state = db.summary().await.unwrap();
+    assert_eq!(state.games, 2);
+    let saved = deadline(&db).await;
+    assert!(saved.0 >= start + 900);
+    let backup = db.backup().await.unwrap();
+    db.schedule_sync(state.revision, ChessCom, "Alice", None)
+        .await
+        .unwrap();
+    assert_eq!(db.accounts().await.unwrap()[0].sync_minutes, None);
+    assert!(db.restore(&backup, state.revision + 1, 0).await.unwrap());
+    assert_eq!(deadline(&db).await, saved);
+    assert!(api.sync_tick(&db, &token).await.unwrap().is_none());
+    println!("Resumed January through February: two games; restored deadline {saved:?}");
+}
+
+#[tokio::test]
+async fn scheduled_retry_and_disconnect() {
+    let (dir, db, api, server, token) = setup().await;
+    assert!(api.sync_tick(&db, &token).await.unwrap().is_none());
+    assert_eq!(
+        db.schedule_sync(0, Lichess, "Alice", Some(5)).await,
+        Err(Error::InvalidAccount)
+    );
+    enable(&db, Lichess).await;
+    assert_eq!(
+        db.schedule_sync(1, Lichess, "Alice", None).await.unwrap(),
+        None
+    );
+    assert_eq!(
+        db.schedule_sync(2, Lichess, "Alice", Some(4)).await,
+        Err(Error::Limit)
+    );
+    assert_eq!(
+        db.schedule_sync(2, Lichess, "ALICE", Some(15))
+            .await
+            .unwrap(),
+        Some(false)
+    );
+    let path = "/api/games/user/Alice?sort=dateAsc";
+    let start = http::now().as_secs() as i64;
+    let (result, ()) = tokio::join!(api.sync_tick(&db, &token), server.send(path, "bad"));
+    assert_eq!(result.unwrap_err(), Error::InvalidResponse);
+    let (due, failures) = deadline(&db).await;
+    assert_eq!(failures, 1);
+    assert!(due >= start + 60);
+    db.close().await;
+    let db = Library::open(dir.path()).await.unwrap();
+    assert!(api.sync_tick(&db, &token).await.unwrap().is_none());
+    query("UPDATE sync_jobs SET due=0")
+        .execute(&db.0)
+        .await
+        .unwrap();
+    let (result, ()) = tokio::join!(api.sync_tick(&db, &token), async {
+        reply(
+            server.accept(path).await,
+            "429 Limited\r\nRetry-After: 120",
+            "",
+        )
+        .await;
+    });
+    assert_eq!(
+        result.unwrap_err(),
+        Error::RetryAt(deadline(&db).await.0 as u64)
+    );
+    db.configure_account(2, Lichess, "Alice", false)
+        .await
+        .unwrap();
+    db.configure_account(3, Lichess, "Alice", true)
+        .await
+        .unwrap();
+    assert_eq!(db.accounts().await.unwrap()[0].sync_minutes, None);
+    server.quiet().await;
+}
+
 async fn setup() -> (
     tempfile::TempDir,
     Library,

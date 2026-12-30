@@ -68,6 +68,12 @@ Planned verification slices (parent acceptance remains unchanged):
 ## 03B · Background sync
 Schedule resumable sync and automatic analysis. Offline toggle stops network. Interrupted archive resumes without duplicates or cursor loss.
 
+Planned verification slices (parent acceptance remains unchanged):
+
+1. Persist opt-in recurring account jobs and dispatch one due refresh per tick through the shared providers. Verify deadlines, offline interruption, archive replay, disconnect, migration and restore.
+2. Queue automatic quick analysis for newly imported games once per game; resume verified checkpoints with bounded resources and interactive preemption.
+3. Wire the desktop timer, cancellation and shutdown, generated IPC and localized schedule, progress and pause controls. Demonstrate both background workflows including offline and restart.
+
 ## 04A · Model adapters
 Connect LM Studio and OpenAI with separate model selection, secret storage, capability probe and budgets. Broken native calls fall back locally. No implicit paid requests.
 

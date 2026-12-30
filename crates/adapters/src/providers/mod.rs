@@ -1,5 +1,6 @@
 mod feeds;
 mod http;
+mod schedule;
 #[cfg(test)]
 mod tests;
 
@@ -47,6 +48,7 @@ pub struct Providers {
     online: watch::Sender<Option<CancellationToken>>,
     lichess: Mutex<()>,
     chess: Mutex<()>,
+    scheduled: Mutex<()>,
     #[cfg(any(test, feature = "loopback-tests"))]
     origin: Option<String>,
 }
@@ -66,6 +68,7 @@ impl Providers {
             online: watch::channel(None).0,
             lichess: Mutex::new(()),
             chess: Mutex::new(()),
+            scheduled: Mutex::new(()),
             #[cfg(any(test, feature = "loopback-tests"))]
             origin: None,
         })

@@ -1,5 +1,5 @@
 [workspace]
-members = ["apps/desktop/src-tauri", "crates/chess-core", "crates/game-library", "crates/adapters", "crates/engine", "crates/analysis"]
+members = ["apps/desktop/src-tauri", "crates/chess-core", "crates/game-library", "crates/adapters", "crates/engine", "crates/analysis", "crates/scheduler"]
 resolver = "3"
 
 [workspace.lints.clippy]
