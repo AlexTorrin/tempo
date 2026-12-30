@@ -18,6 +18,8 @@ pub struct Comparison {
 
 #[derive(Serialize, TS)]
 pub struct CardEvidence {
+    before_fen: String,
+    after_fen: String,
     san: String,
     uci: String,
     run: String,
@@ -28,6 +30,7 @@ pub struct CardEvidence {
 
 #[derive(Serialize, TS)]
 pub struct Observation {
+    squares: Vec<String>,
     id: String,
     white: bool,
     basis: Basis,
@@ -72,6 +75,43 @@ pub enum Feature {
     Space,
 }
 
+fn squares(key: &Key) -> Vec<String> {
+    match key {
+        Key::Candidate {
+            source, targets, ..
+        } => std::iter::once(source)
+            .chain(targets)
+            .map(|man| man.square.clone())
+            .collect(),
+        Key::Occupies { square, .. } => vec![square.clone()],
+        Key::Attacks { from, to, .. } | Key::Defends { from, to, .. } => {
+            vec![from.clone(), to.clone()]
+        }
+        Key::LegalCapture { uci, square, .. } => {
+            let mut cells = vec![uci[..2].to_owned(), uci[2..4].to_owned()];
+            if &cells[1] != square {
+                cells.push(square.clone());
+            }
+            cells
+        }
+        Key::Structure { feature, .. } => match feature {
+            Structure::OpenFile(f) | Structure::SemiOpenFile(f) => {
+                (1..=8).map(|rank| format!("{f}{rank}")).collect()
+            }
+            Structure::KingCover { king, pawn } => vec![king.clone(), pawn.clone()],
+            Structure::Isolated(s)
+            | Structure::Doubled(s)
+            | Structure::Passed(s)
+            | Structure::Backward(s)
+            | Structure::WeakSquare(s)
+            | Structure::CenterControl(s)
+            | Structure::Space(s) => vec![s.clone()],
+            Structure::PawnIslands => vec![],
+        },
+        Key::Material(_) | Key::Mobility(_) => vec![],
+    }
+}
+
 fn structure(value: Structure) -> (Feature, String) {
     match value {
         Structure::OpenFile(f) => (Feature::OpenFile, f.to_string()),
@@ -86,6 +126,18 @@ fn structure(value: Structure) -> (Feature, String) {
         Structure::CenterControl(s) => (Feature::CenterControl, s),
         Structure::Space(s) => (Feature::Space, s),
     }
+}
+
+#[test]
+fn highlights_distinguish_en_passant_and_aggregate_facts() {
+    let capture = Key::LegalCapture {
+        piece: 'P',
+        uci: "e5d6".into(),
+        victim: 'p',
+        square: "d5".into(),
+    };
+    assert_eq!(squares(&capture), ["e5", "d6", "d5"]);
+    assert!(squares(&Key::Mobility(Side::Black)).is_empty());
 }
 
 fn describe(key: Key) -> (Feature, String) {
@@ -137,6 +189,7 @@ impl From<Change> for Observation {
     fn from(change: Change) -> Self {
         let id = change.id;
         let white = id.key.affected_side() == Side::White;
+        let squares = squares(&id.key);
         let (feature, notation) = describe(id.key);
         let basis = match change.confidence {
             Confidence::Geometric => Basis::Geometric,
@@ -145,6 +198,7 @@ impl From<Change> for Observation {
             Confidence::Strategic => Basis::Strategic,
         };
         Self {
+            squares,
             id: format!(
                 "{}:s:{}:{}:{white}:{feature:?}:{notation}",
                 id.extractor_version, id.node_id, id.move_uci
@@ -162,6 +216,8 @@ impl From<Change> for Observation {
 impl From<analysis::MoveFacts> for CardEvidence {
     fn from(m: analysis::MoveFacts) -> Self {
         Self {
+            before_fen: m.board.before.position.fen(),
+            after_fen: m.board.after.position.fen(),
             san: m.board.played.san,
             uci: m.board.played.uci,
             run: m.run_id.to_string(),

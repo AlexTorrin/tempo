@@ -16,6 +16,23 @@ Follow LINUX.md once online. The pnpm install policy allows esbuild and leaves L
 
 ## Required regressions
 
+### 05B.3 evidence highlights and comparison board
+
+Keep a hypothesis open and compare a different move from a saved review.
+Hover or tab to a fact. Check the square list, press Enter to pin it and
+open Comparison board. A removed fact should appear on the position before
+the move. Check the played and engine frames, flip the second board, then
+press Home or an arrow. Changing frames clears the pin. Escape hides the
+preview and returns focus to the toggle. Close the comparison and check
+the original FEN, branch and orientation.
+
+`pnpm exec vitest run apps/desktop/tests/board.test.tsx` checks the SVG,
+temporary and pinned evidence, focus return, stale replies and zero IPC
+during board interaction. `cargo test -p desktop highlights_distinguish`
+checks en passant and aggregate facts. The Linux smoke pins Black's e5
+occupancy, switches to c5 and the common root, flips and closes the
+preview, and checks the c4 hypothesis again.
+
 ### 05B.2 desktop comparison cards
 
 Load a saved review in Games. Activate Compare move on a reviewed ply,

@@ -9,6 +9,43 @@ type Config = NonNullable<Parameters<typeof Chessground>[1]>;
 type Dests = NonNullable<NonNullable<Config["movable"]>["dests"]>;
 type Key = Parameters<Dests["get"]>[0];
 
+export function EvidenceBoard({
+  fen,
+  squares,
+  black,
+  label,
+}: {
+  fen: string;
+  squares: string[];
+  black: boolean;
+  label: string;
+}) {
+  const element = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!element.current) return;
+    const api = Chessground(element.current, {
+      fen,
+      orientation: black ? "black" : "white",
+      viewOnly: true,
+      animation: { enabled: false },
+      drawable: {
+        enabled: false,
+        visible: true,
+        autoShapes: squares.map((orig) => ({
+          orig: orig as Key,
+          brush: "blue",
+        })),
+      },
+    });
+    return () => api.destroy();
+  }, [fen, squares, black]);
+  return (
+    <div role="img" aria-label={label} className="board-surface">
+      <div ref={element} className="cg-wrap" aria-hidden="true" />
+    </div>
+  );
+}
+
 function destinations(legal: string[]): Dests {
   const dests: Dests = new Map();
   for (const move of legal) {

@@ -168,6 +168,47 @@ test("a late coach card after cancellation cannot start playback", async () => {
   screen.getByText(rootView.fen);
 });
 
+async function exerciseHighlights(user: ReturnType<typeof userEvent.setup>) {
+  // Chessground projects SVGs using the board aspect ratio; jsdom has no layout.
+  using bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+  bounds.mockReturnValue(new DOMRect(0, 0, 320, 320));
+  const count = vi.mocked(invoke).mock.calls.length;
+  const toggle = screen.getByText("Доска сравнения");
+  expect(document.querySelectorAll("cg-board")).toHaveLength(1);
+  await user.click(toggle);
+  expect(document.querySelectorAll("cg-board")).toHaveLength(2);
+  const fact = screen.getByText(/Возможный мотив.*Вилка/);
+  await user.hover(fact);
+  screen.getByText(/Выделенные поля: e5/);
+  expect(document.querySelector(".diff-board circle")).toBeTruthy();
+  await user.unhover(fact);
+  expect(screen.queryByText(/Выделенные поля/)).toBeNull();
+  act(() => fact.focus());
+  screen.getByText(/Выделенные поля: e5/);
+  await user.keyboard("{Enter}{Tab}");
+  expect(fact.getAttribute("aria-pressed")).toBe("true");
+  screen.getByLabelText("Доска сравнения: До хода");
+  screen.getByText(/Выделенные поля: e2/);
+  await user.keyboard("{Tab}");
+  screen.getByText(/Выделенные поля: e5/);
+  await user.click(
+    screen.getByText("Выбор движка: d4", { selector: "button" }),
+  );
+  screen.getByLabelText("Доска сравнения: Выбор движка: d4");
+  expect(screen.queryByText(/Выделенные поля/)).toBeNull();
+  await user.keyboard("{ArrowLeft}");
+  screen.getByLabelText("Доска сравнения: Сыграно: e4");
+  await user.keyboard("{Home}");
+  screen.getByLabelText("Доска сравнения: До хода");
+  await user.click(screen.getByText("Перевернуть доску сравнения"));
+  expect(document.querySelector(".diff-board .orientation-black")).toBeTruthy();
+  await user.keyboard("{Escape}");
+  expect(document.activeElement).toBe(toggle);
+  expect(document.querySelectorAll("cg-board")).toHaveLength(1);
+  expect(screen.getByLabelText("Текущая FEN").textContent).toBe(rootView.fen);
+  expect(vi.mocked(invoke).mock.calls).toHaveLength(count);
+}
+
 test("comparison retries, withholds unsupported gains and ignores obsolete selections", async () => {
   const user = userEvent.setup();
   const row = {
@@ -191,16 +232,31 @@ test("comparison retries, withholds unsupported gains and ignores obsolete selec
     basis: "Candidate",
     feature: "Fork",
     notation: "Ne5",
+    squares: ["e5"],
     before: null,
     after: 1,
   };
   const played = {
+    before_fen: rootView.fen,
+    after_fen: "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
     san: "e4",
     uci: "e2e4",
     run: "11",
     pv: 1,
     witness: [["e4"], 9],
-    facts: [{ ...fact, id: "f1" }],
+    facts: [
+      { ...fact, id: "f1" },
+      {
+        ...fact,
+        id: "f2",
+        basis: "Geometric",
+        feature: "Occupies",
+        notation: "Pe2",
+        squares: ["e2"],
+        before: 1,
+        after: null,
+      },
+    ],
   };
   const comparison = {
     Comparison: {
@@ -208,6 +264,8 @@ test("comparison retries, withholds unsupported gains and ignores obsolete selec
       played,
       alternative: {
         ...played,
+        after_fen:
+          "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq d3 0 1",
         san: "d4",
         uci: "d2d4",
         run: "10",
@@ -247,6 +305,7 @@ test("comparison retries, withholds unsupported gains and ignores obsolete selec
   expect(screen.queryByText(/\+9/)).toBeNull();
   expect(screen.getByText(/Возможный мотив.*Вилка/).dataset.fact).toBe("f1");
   screen.getByText("d4 d5");
+  await exerciseHighlights(user);
   await user.click(button);
   await user.click(button);
   await user.click(button);

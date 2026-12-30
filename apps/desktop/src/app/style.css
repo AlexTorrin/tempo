@@ -427,3 +427,51 @@ dd {
 .diff-card summary {
   cursor: pointer;
 }
+.review-list:has(.diff-view) {
+  max-height: max(400px, 75vh);
+}
+.diff-view {
+  container-type: inline-size;
+}
+.diff-preview {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--background);
+  overflow-wrap: anywhere;
+  padding-block: 4px;
+}
+.diff-preview .board-surface {
+  width: min(100%, 28vh);
+  margin-block: 8px;
+}
+.diff-preview [role="status"] {
+  min-height: 3lh;
+}
+@media (max-height: 680px) {
+  .diff-preview {
+    position: static;
+  }
+}
+.diff-card [data-fact] {
+  display: block;
+  text-align: left;
+  width: 100%;
+  white-space: normal;
+}
+.diff-card [data-highlight="true"] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  box-shadow: inset 4px 0 var(--ring);
+}
+@container (min-width: 640px) {
+  .diff-layout:has(.diff-board) {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    align-items: start;
+    gap: 12px;
+  }
+  .diff-preview .board-surface {
+    width: min(100%, 40vh);
+  }
+}

@@ -1,1 +1,1 @@
-export { Chessboard } from "./Chessboard";
+export { Chessboard, EvidenceBoard } from "./Chessboard";

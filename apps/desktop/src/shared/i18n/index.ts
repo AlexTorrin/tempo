@@ -3,6 +3,14 @@ export { coach } from "./coach";
 const en = {
   compareMove: "Compare move",
   closeDiff: "Close comparison",
+  diffBoard: "Comparison board",
+  beforeDiff: "Before the move",
+  flipDiff: "Flip comparison board",
+  pinHelp:
+    "Hover or focus a fact to highlight it. Press to pin or unpin. Escape clears the preview.",
+  pinnedFact: "Pinned",
+  highlighted: "Highlighted squares",
+  aggregate: "Whole position",
   staleDiff: "The review changed. Load the saved review again.",
   failedDiff: "Could not verify the comparison.",
   played: "Played",
@@ -281,6 +289,14 @@ const en = {
 const ru: Partial<typeof en> = {
   compareMove: "Сравнить ход",
   closeDiff: "Закрыть сравнение",
+  diffBoard: "Доска сравнения",
+  beforeDiff: "До хода",
+  flipDiff: "Перевернуть доску сравнения",
+  pinHelp:
+    "Наведите указатель или перейдите к факту клавишей Tab для подсветки. Нажмите, чтобы закрепить или открепить. Esc сбрасывает просмотр.",
+  pinnedFact: "Закреплено",
+  highlighted: "Выделенные поля",
+  aggregate: "Вся позиция",
   staleDiff: "Разбор изменился. Загрузите сохранённый разбор заново.",
   failedDiff: "Не удалось проверить сравнение.",
   played: "Сыграно",
