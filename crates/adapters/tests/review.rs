@@ -47,6 +47,12 @@ case "$width $position $go" in
     1*' moves e2e4 go nodes 100 searchmoves c7c5')
         row 1 'cp 55' '600 200 200' c7c5
         best=c7c5;;
+    1*' moves e2e4 go nodes 100 searchmoves e7e6')
+        row 1 'cp 60' '700 100 200' 'e7e6 d2d4'
+        best=e7e6;;
+    1*' moves e2e4 e7e6 go nodes 100')
+        row 1 'cp -60' '200 100 700' d2d4
+        best=d2d4;;
     1*' moves e2e4 go nodes 100 searchmoves f7f6')
         row 1 'cp 0 lowerbound' '0 1000 0' f7f6
         best=f7f6;;
@@ -294,6 +300,122 @@ async fn trial(db: &adapters::Library) -> game_library::BoardView {
         .unwrap();
     assert!(matches!(board.node, NodeRef::Hypothesis(_)));
     board
+}
+
+#[tokio::test]
+async fn lesson_accepts_another_black_line_without_touching_the_trial() {
+    let dir = tempfile::tempdir().unwrap();
+    let (db, queue) = fixture(dir.path(), "1.e4 {always accept f6} c5 1-0", ENGINE).await;
+    let board = trial(&db).await;
+    pass(&db, &queue, Pass::Quick, 100).await.unwrap();
+    let report = db.review_report(1).await.unwrap();
+    let ply = &report.plies[1];
+    let lesson = db
+        .lesson(board.revision, 1, ply.after, ply.checkpoint.unwrap())
+        .await
+        .unwrap();
+    let mut line = GameLine::default();
+    line.play_uci("e2e4").unwrap();
+    assert_eq!(lesson.position().fen(), line.current().fen());
+    let cancel = CancellationToken::new();
+    cancel.cancel();
+    assert!(matches!(
+        lesson.assess(&queue, "e7e6", &cancel).await,
+        Err(Error::Cancelled)
+    ));
+    let token = CancellationToken::new();
+    assert!(matches!(
+        lesson.assess(&queue, "e7e4", &token).await,
+        Err(Error::Candidates)
+    ));
+    assert!(matches!(
+        lesson.assess(&queue, "f7f6", &token).await,
+        Err(Error::Incomplete)
+    ));
+    let feedback = lesson.assess(&queue, "e7e6", &token).await.unwrap();
+    assert_eq!(feedback.source.played.board.played.san, "c5");
+    assert!(feedback.source.played.witness.is_none());
+    assert_eq!(
+        feedback.source.review.assessment.lesson_accepted(),
+        Some(false)
+    );
+    let attempt = feedback.attempt;
+    assert_eq!(attempt.review.root.id, feedback.source.review.root.id);
+    assert_eq!(attempt.review.assessment.lesson_accepted(), Some(true));
+    assert_eq!(attempt.played.board.played.san, "e6");
+    assert_eq!(attempt.played.witness.unwrap().line[1].san, "d4");
+    assert_eq!(attempt.alternative.unwrap().board.played.san, "e5");
+    let current = db.workspace(None).await.unwrap().view.unwrap();
+    assert_eq!(
+        (current.revision, current.node),
+        (board.revision, board.node)
+    );
+    assert_eq!(current.position.fen, board.position.fen);
+    assert_eq!(
+        db.review_report(1).await.unwrap().plies[1].checkpoint,
+        ply.checkpoint
+    );
+    println!(
+        "Black e6 d4 vs e5: {:?}; original c5, workspace c4",
+        attempt.review.assessment
+    );
+}
+
+#[tokio::test]
+async fn lesson_rejects_replaced_checkpoint_and_stale_workspace() {
+    use tokio::time::{Duration, sleep, timeout};
+    let dir = tempfile::tempdir().unwrap();
+    let script = ENGINE.replace(
+        "best=e7e6;;",
+        r#"touch "$0.waiting"
+        while [ ! -e "$0.release" ]; do sleep 0.01; done
+        best=e7e6;;"#,
+    );
+    let (db, queue) = fixture(dir.path(), "1.e4 c5 *", &script).await;
+    let board = trial(&db).await;
+    pass(&db, &queue, Pass::Quick, 100).await.unwrap();
+    let report = db.review_report(1).await.unwrap();
+    let ply = &report.plies[1];
+    let open = |id| db.lesson(board.revision, 1, ply.after, id);
+    let lesson = open(ply.checkpoint.unwrap()).await.unwrap();
+    let token = CancellationToken::new();
+    pass(&db, &queue, Pass::Refresh { node: ply.after }, 100)
+        .await
+        .unwrap();
+    assert!(matches!(
+        lesson.assess(&queue, "c7c5", &token).await,
+        Err(Error::Busy)
+    ));
+    assert!(matches!(
+        open(ply.checkpoint.unwrap()).await,
+        Err(Error::Busy)
+    ));
+    let latest = db.review_report(1).await.unwrap().plies[1]
+        .checkpoint
+        .unwrap();
+    let lesson = open(latest).await.unwrap();
+    let flip = async {
+        while !dir.path().join("engine.waiting").exists() {
+            sleep(Duration::from_millis(5)).await;
+        }
+        db.workspace(Some((board.revision, BoardAction::Flip)))
+            .await
+            .unwrap();
+        fs::write(dir.path().join("engine.release"), "").unwrap();
+    };
+    let (late, ()) = timeout(Duration::from_secs(5), async {
+        tokio::join!(lesson.assess(&queue, "e7e6", &token), flip)
+    })
+    .await
+    .unwrap();
+    assert!(matches!(late, Err(Error::Busy)));
+    assert!(matches!(
+        lesson.assess(&queue, "c7c5", &token).await,
+        Err(Error::Busy)
+    ));
+    let current = db.workspace(None).await.unwrap().view.unwrap();
+    assert_eq!(current.revision, board.revision + 1);
+    assert_eq!(current.node, board.node);
 }
 
 #[tokio::test]

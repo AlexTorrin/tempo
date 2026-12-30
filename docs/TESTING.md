@@ -1,5 +1,16 @@
 # Quality gates
 
+## 06B.1 · Lesson decision
+
+Run `cargo test --locked -p analysis lesson` and
+`cargo test --locked -p adapters --test review lesson -- --nocapture`.
+The scripted UCI fixture opens Black's decision after e4 while the workspace
+stays on a c4 hypothesis. Cancel, reject illegal e7e4 and withhold a bound-only
+f6 despite the PGN comment. Retry e6: expect Good at 500 bp, a d4 reply,
+e5 as first choice and the original c5 without a reply witness. These are
+fixture values. Check that refreshing the checkpoint invalidates the question
+and flipping the board during a search discards the late answer.
+
 ## 06A.4 · Desktop dialogue walkthrough
 
 Run `cargo test --locked -p desktop desktop_coach`,

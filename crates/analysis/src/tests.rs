@@ -55,3 +55,21 @@ fn missing_or_reversed_evidence() {
         Assessment::Uncertain
     );
 }
+
+#[test]
+fn lesson_accepts_good_alternatives_and_defers_unverified_decisions() {
+    let best = expectation(7000);
+    for (bp, top, accepted) in [
+        (7000, true, Some(true)),
+        (6900, false, Some(true)),
+        (6500, false, Some(true)),
+        (6495, false, Some(false)),
+        (7205, false, None),
+    ] {
+        assert_eq!(
+            classify(best, expectation(bp), top).lesson_accepted(),
+            accepted
+        );
+    }
+    assert_eq!(classify(best, None, false).lesson_accepted(), None);
+}

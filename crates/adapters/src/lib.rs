@@ -17,7 +17,7 @@ mod providers;
 pub use providers::{CancellationToken, Providers, Refresh, RefreshError};
 mod quick;
 mod reviews;
-pub use reviews::{Ply, Report};
+pub use reviews::{Lesson, LessonFeedback, Ply, Report};
 mod store;
 mod tools;
 pub use tools::Coach;

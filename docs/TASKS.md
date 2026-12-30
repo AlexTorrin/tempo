@@ -126,6 +126,13 @@ Planned verification slices (parent acceptance remains unchanged):
 ## 06B · MVP lesson
 Deliver full PRODUCT lesson in Russian. Wait for a move, allow another sound line, explain, save takeaway and resume offline. Run the entire quality suite and record a Linux walkthrough.
 
+Planned verification slices (parent acceptance remains unchanged):
+
+1. Open a reviewed decision without hints and assess legal attempts through the Rust facade. Accept sound alternatives, withhold unsupported verdicts and reject obsolete evidence without moving the workspace.
+2. Persist lesson waits, progressive hints and verified attempts by session branch. Verify idempotent submission, cancellation, restart, backup and restoration of the original cursor.
+3. Connect the coach and generated IPC to localized guided review. Ask in Russian, hide solutions, wait for board input, explain and replay the compared replies, then exit to the original game.
+4. Save a linked takeaway, resume offline and revisit previous examples at the supporting ply. Verify the complete PRODUCT lesson on Linux and record the release walkthrough.
+
 ## UX.2 · Workspace layout from principles (follow-up)
 Implement the layout in DESIGN_SYSTEM and ADR 0043: left navigation as
 implemented, board with evaluation strip in the center, right rail split

@@ -69,6 +69,19 @@ pub enum Assessment {
     Verified { grade: Grade, loss_bp: u16 },
 }
 
+impl Assessment {
+    /// Accept sound alternatives without treating insufficient evidence as failure.
+    pub fn lesson_accepted(&self) -> Option<bool> {
+        match self {
+            Self::Verified { grade, .. } => Some(matches!(
+                grade,
+                Grade::Best | Grade::Excellent | Grade::Good
+            )),
+            Self::Unavailable | Self::Uncertain => None,
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct WhiteSample {
     pub score: Score,
