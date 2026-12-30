@@ -1,5 +1,7 @@
-//! Local model selection, negotiation and generation policy. No tool execution.
+//! Model selection, negotiation and generation policy. No tool execution.
 
+mod cloud;
+pub use cloud::{CloudRoute, Pricing};
 mod generation;
 pub use generation::{Diagnostics, Draft, Generation, LocalRoute, LocalRoutes, Task, Usage};
 
@@ -42,6 +44,10 @@ pub enum Error {
     InvalidBudget,
     Refused,
     Truncated,
+    Offline,
+    ConsentRequired,
+    SpendLimit,
+    SecretUnavailable,
 }
 
 #[derive(Debug, PartialEq, Eq)]

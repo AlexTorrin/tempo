@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use std::{net::SocketAddr, time::Duration};
 use tokio::sync::Mutex;
 
-mod generation;
+pub(crate) mod generation;
 
 const MAX_BYTES: usize = 256 * 1024;
 const DEADLINE: Duration = Duration::from_secs(45);
@@ -105,7 +105,7 @@ impl LmStudio {
     }
 }
 
-fn envelope(body: &[u8]) -> Result<Value, Error> {
+pub(crate) fn envelope(body: &[u8]) -> Result<Value, Error> {
     let reply: Value = serde_json::from_slice(body).map_err(|_| Error::InvalidResponse)?;
     if reply.get("error").is_some() || !reply["choices"].is_array() {
         return Err(Error::InvalidResponse);
@@ -123,7 +123,7 @@ struct Entry {
     id: String,
 }
 
-async fn read(request: RequestBuilder) -> Result<Vec<u8>, Error> {
+pub(crate) async fn read(request: RequestBuilder) -> Result<Vec<u8>, Error> {
     let mut response = request.send().await.map_err(|_| Error::Transport)?;
     if response.status() != StatusCode::OK {
         return Err(Error::Status(response.status().as_u16()));

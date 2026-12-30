@@ -331,3 +331,13 @@ manual game, open it and select a trusted Stockfish. Enable automatic review
 at 20,000 nodes, watch the queue drain and load the saved review. Pause,
 restart and verify the review remains available. The native smoke uses a
 scripted engine; the HTTP tests never use production endpoints.
+
+### 04A.3 · OpenAI controls
+
+Run `cargo test --locked -p llm` for price and overflow checks. Run
+`cargo test --locked -p adapters --lib openai -- --nocapture` for a local
+demonstration without credentials. Expect the exact approved FEN request,
+15 reported tokens, 36 estimated nanodollars and 8448 reserved. The next
+approval fails. Check separate background permission, stale previews,
+redirect and tool rejection, offline and stop during a hanging request,
+and storage via an isolated test executable. No system keyring is touched.

@@ -86,7 +86,7 @@ struct Fields {
     text: String,
 }
 
-fn decode(reply: &Value, mode: Mode) -> Result<Option<Draft>, Error> {
+pub(crate) fn decode(reply: &Value, mode: Mode) -> Result<Option<Draft>, Error> {
     let [choice] = reply["choices"]
         .as_array()
         .ok_or(Error::InvalidResponse)?

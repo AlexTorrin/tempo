@@ -10,6 +10,8 @@ mod export;
 mod lm_studio;
 pub use lm_studio::LmStudio;
 mod online;
+mod openai;
+pub use openai::{ApiKey, CloudPreview, CloudReport, OpenAi, Purpose};
 mod providers;
 pub use providers::{CancellationToken, Providers, Refresh, RefreshError};
 mod quick;
