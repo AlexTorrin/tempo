@@ -1,4 +1,4 @@
-//! SQLite persistence and online import for the local library.
+//! Local persistence, online import and model adapters.
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use std::{path::Path, time::Duration};
 mod accounts;
@@ -7,6 +7,8 @@ mod backup;
 mod browse;
 mod cache;
 mod export;
+mod lm_studio;
+pub use lm_studio::LmStudio;
 mod online;
 mod providers;
 pub use providers::{CancellationToken, Providers, Refresh, RefreshError};

@@ -77,6 +77,13 @@ Planned verification slices (parent acceptance remains unchanged):
 ## 04A · Model adapters
 Connect LM Studio and OpenAI with separate model selection, secret storage, capability probe and budgets. Broken native calls fall back locally. No implicit paid requests.
 
+Planned verification slices (parent acceptance remains unchanged):
+
+1. Discover LM Studio models and probe a selected or manually entered ID on loopback. Verify bounded, cancellable native → JSON schema → host-led negotiation and hostile responses over local HTTP.
+2. Implement bounded local generation with runtime fallback, per-task routing, usage accounting and redacted diagnostics.
+3. Add separate OpenAI model selection, secret storage, explicit minimized context approval, cost limits, offline and stop controls. Exercise cloud paths against fixtures only.
+4. Wire generated IPC, localized desktop settings and provider tests, including independent selections, consent and recovery.
+
 ## 04B · Interactive agent
 Implement typed plugin registry and Rust loop. Ask for last rapid loss, open it, annotate a verified line, play and restore. Reject stale events. Render tool activity and cancellation.
 

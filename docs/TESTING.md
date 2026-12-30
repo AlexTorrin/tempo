@@ -15,6 +15,20 @@ Follow LINUX.md once online. The pnpm install policy allows esbuild and leaves L
 
 ## Required regressions
 
+### 04A.1 local model negotiation
+
+Run `cargo test --locked -p adapters --test lm_studio -- --nocapture` for
+loopback discovery, manual selection, invalid arguments, schema and plain text
+fallback, response limits, redirects, cancellation and recovery. No model or
+account is required. `cargo test --locked -p llm` checks the ID boundary.
+
+With a trusted local LM Studio server running, use
+`cargo run --locked -p adapters --example lm_studio -- 127.0.0.1:1234` to list
+IDs. Append a quoted model ID to probe it. Expect a confirmed mode, attempt
+count and optional total tokens. A cold model may exceed the deadline; load
+it first and retry. Using `192.0.2.1:1234` must fail with `InvalidEndpoint`
+before connecting.
+
 ### 01A desktop import
 
 Run `just dev`, open Games, and paste `1.e4 (1.d4) e5 *`, a blank line and

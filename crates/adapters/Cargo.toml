@@ -11,6 +11,7 @@ workspace = true
 loopback-tests = []
 
 [dependencies]
+llm = { version = "0.1.0", path = "../llm" }
 scheduler = { version = "0.1.0", path = "../scheduler" }
 engine = { version = "0.1.0", path = "../engine" }
 game-library = { version = "0.1.0", path = "../game-library" }
