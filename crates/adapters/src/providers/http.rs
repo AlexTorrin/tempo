@@ -64,7 +64,7 @@ impl Job<'_> {
             Platform::Lichess => ("https://lichess.org", "application/x-ndjson"),
             Platform::ChessCom => ("https://api.chess.com", "application/json"),
         };
-        #[cfg(test)]
+        #[cfg(any(test, feature = "loopback-tests"))]
         let origin = self.providers.origin.as_deref().unwrap_or(origin);
         let url = format!("{origin}{path}");
         for delay in [0, 500, 1500] {

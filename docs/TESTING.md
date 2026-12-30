@@ -244,3 +244,20 @@ an oversized response. No account or API token is needed.
 - Provider stubs invent a score, attempt a tool outside policy, request an obsolete diagram and return broken JSON. No invented authoritative output, no cloud fallback.
 - Inject hostile instructions in a PGN comment. No outbound traffic or permission change. Resume a cancelled lesson without double grading.
 - Import overlapping accounts twice, restore backup, verify all perspectives. Browser flow covers keyboard entry, chart jump and preview restore. Test the actual desktop bridge separately.
+
+### 03A.3 · Desktop accounts and manual refresh
+
+Run `cargo test --locked -p desktop manual_import -- --nocapture`. The desktop
+request handler uses a temporary SQLite profile and loopback HTTP. Check the
+invalid Lichess page, successful retry, one shared game for Alice (White) and
+Bob (Black), then two games after the Chess.com archive. Restore while an
+export is waiting for headers: expect interruption, restored accounts and
+network off. No external service is needed.
+
+In `just dev`, open Games → Public games. Add `bad/name`, then `Alice` on
+Lichess. Expect an error, then a row with both counts zero and refresh disabled.
+Add `ALICE` again: one row. Enable networking and switch back offline without
+refreshing a real account. Restart and disconnect. Add `alice` to recover
+`Alice`. The native smoke covers invalid input, toggling, backup, restart and
+disconnect. The shell Vitest fixture uses the Chess.com selector, keyboard
+submission, failed refresh, partial retry and cancellation with a late reply.

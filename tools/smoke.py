@@ -217,6 +217,12 @@ with tempfile.TemporaryDirectory() as profile:
                 if token not in pgn:
                     raise RuntimeError(f"Incomplete PGN: {token}")
             print("Native export: recovered from blocked path, verified e4, d4 and trial c4")
+            submit(process, "bad/name", "Проверьте аккаунт", label="Публичное имя игрока", action="Добавить аккаунт")
+            submit(process, "Alice", "Аккаунт добавлен", label="Публичное имя игрока", action="Добавить аккаунт")
+            click(process, "Офлайн · Включить сеть")
+            wait_for(process, named("Сеть включена"))
+            click(process, "Остановить обновление и выключить сеть")
+            wait_for(process, named("Сеть выключена. Сохранённые партии доступны"))
             button = wait_for(process, settings)
             if not button.do_action(0):
                 raise RuntimeError("Cannot activate Settings")
@@ -249,6 +255,10 @@ with tempfile.TemporaryDirectory() as profile:
             wait_for(process, named("Анна — Bob"))
             wait_for(process, named("Чёрные снизу"))
             wait_for(process, named("rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1"))
+            wait_for(process, named("Lichess · Alice"))
+            click(process, "Отключить аккаунт Lichess · Alice")
+            wait_for(process, named("Аккаунт отключён"))
+            print("Native accounts: invalid name, offline toggle, restore, restart and disconnect")
             print("Native board: restored c4 hypothesis and black orientation")
             click(process, "Загрузить сохранённый разбор")
             wait_for(process, named("Stockfish #6"))

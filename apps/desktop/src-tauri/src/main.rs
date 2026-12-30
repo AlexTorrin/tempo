@@ -1,3 +1,5 @@
+mod accounts;
+use accounts::Accounts;
 use desktop::AppInfo;
 use library::{LibraryReply, LibraryRequest};
 use tauri::Manager;
@@ -40,7 +42,7 @@ async fn local_library(app: tauri::AppHandle, input: LibraryRequest) -> Result<L
     } else {
         None
     };
-    let mut reply = library::handle(db, input).await?;
+    let mut reply = library::dispatch(db, &app.state::<Accounts>(), input).await?;
     if let Some(pgn) = reply.pgn.take() {
         let directory = app.path().app_data_dir().map_err(|_| ())?.join("exports");
         let saved =
@@ -65,9 +67,15 @@ macro_rules! commands {
             tauri::Builder::default()
                 .manage(OnceCell::<adapters::Library>::new())
                 .manage(Service::default())
+                .manage(Accounts::default())
                 .invoke_handler(tauri::generate_handler![$name, $action, stockfish])
-                .run(tauri::generate_context!())
-                .expect("Tempo failed to start");
+                .build(tauri::generate_context!())
+                .expect("Tempo failed to start")
+                .run(|app, event| {
+                    if matches!(event, tauri::RunEvent::Exit) {
+                        drop(tauri::async_runtime::block_on(app.state::<Accounts>().drain()));
+                    }
+                });
         }
 
         #[test]
@@ -76,6 +84,10 @@ macro_rules! commands {
             let _: fn() -> $result = $name;
             let config = Config::default();
             let types = [
+                accounts::Site::decl(&config),
+                accounts::AccountAction::decl(&config),
+                accounts::AccountRow::decl(&config),
+                accounts::AccountResult::decl(&config),
                 EngineInput::decl(&config),
                 format!("export {}", analysis::EngineAction::decl(&config)),
                 EngineReply::decl(&config),

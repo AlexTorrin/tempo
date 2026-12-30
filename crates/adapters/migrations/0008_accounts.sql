@@ -1,0 +1,1 @@
+ALTER TABLE accounts ADD COLUMN connected INTEGER NOT NULL DEFAULT 1 CHECK(connected IN (0,1));

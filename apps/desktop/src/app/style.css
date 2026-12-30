@@ -203,6 +203,8 @@ p {
 .rejected {
   color: var(--destructive);
 }
+.accounts input,
+.accounts select,
 .source-actions input:not([type="checkbox"]),
 .browse input,
 .browse select {
@@ -220,6 +222,7 @@ p {
   padding: 12px 0;
   overflow-wrap: anywhere;
 }
+.accounts fieldset,
 .source-actions fieldset {
   min-width: 0;
 }

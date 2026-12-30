@@ -147,3 +147,54 @@ async fn conflicting_id_and_failed_link_leave_no_partial_writes() {
     assert_eq!(db.save(&local).await.unwrap()[0].game_id, Some(local_id));
     assert!(db.perspectives(local_id).await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn migration_connects_existing_accounts_and_reconnect_preserves_progress() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Library::open(dir.path()).await.unwrap();
+    let game = OnlineGame::prepare(Lichess, "Alice", "ABC12345", PGN).unwrap();
+    let id = db.save_online(&game).await.unwrap().unwrap();
+    let revision = db.summary().await.unwrap().revision;
+    db.close().await;
+    let mut conn = inspect(dir.path()).await;
+    sqlx::raw_sql(
+        "ALTER TABLE accounts DROP COLUMN connected;
+        DELETE FROM _sqlx_migrations WHERE version=8;
+        INSERT INTO sync_cursors SELECT id,123,1 FROM accounts;",
+    )
+    .execute(&mut conn)
+    .await
+    .unwrap();
+    conn.close().await.unwrap();
+    let db = Library::open(dir.path()).await.unwrap();
+    assert_eq!(db.accounts().await.unwrap()[0].white, 1);
+    assert_eq!(
+        db.configure_account(revision, Lichess, "alice", false)
+            .await
+            .unwrap(),
+        Some(true)
+    );
+    assert_eq!(
+        db.configure_account(revision, Lichess, "alice", true)
+            .await
+            .unwrap(),
+        None
+    );
+    db.close().await;
+    let db = Library::open(dir.path()).await.unwrap();
+    assert!(db.accounts().await.unwrap().is_empty());
+    assert_eq!(db.perspectives(id).await.unwrap()[0].username, "Alice");
+    assert_eq!(
+        db.configure_account(revision + 1, Lichess, "ALICE", true)
+            .await
+            .unwrap(),
+        Some(true)
+    );
+    let accounts = db.accounts().await.unwrap();
+    assert_eq!(accounts.len(), 1);
+    assert_eq!(accounts[0].username, "Alice");
+    assert_eq!(accounts[0].white, 1);
+    let cursor: i64 = query_scalar("SELECT position FROM sync_cursors JOIN accounts ON id=account_id WHERE connected AND paging")
+        .fetch_one(&mut inspect(dir.path()).await).await.unwrap();
+    assert_eq!(cursor, 123);
+}

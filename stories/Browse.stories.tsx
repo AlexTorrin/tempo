@@ -3,7 +3,18 @@ import { Games } from "../apps/desktop/src/pages/games";
 import "../apps/desktop/src/app/style.css";
 
 const library = {
+  refreshing: "",
   reply: {
+    accounts: [
+      {
+        site: "Lichess" as const,
+        username: "A_long_public_username_for_narrow_screens",
+        white: "0",
+        black: "0",
+      },
+    ],
+    offline: true,
+    account_result: null,
     request: "story",
     session: "story",
     revision: "1",
@@ -83,6 +94,16 @@ export const Narrow: Story = {
 };
 export const Loading: Story = {
   args: { library: { ...library, pending: true } },
+};
+export const Refreshing: Story = {
+  args: {
+    library: {
+      ...library,
+      reply: { ...library.reply, offline: false },
+      refreshing: library.reply.accounts[0].username,
+      pending: true,
+    },
+  },
 };
 export const Failure: Story = {
   args: {

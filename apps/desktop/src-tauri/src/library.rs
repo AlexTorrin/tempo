@@ -1,3 +1,4 @@
+use crate::accounts::{AccountAction, AccountResult, AccountRow, Accounts};
 use crate::board::{WorkspaceInput, WorkspaceReply, id, number};
 use adapters::Library;
 use game_library::Collection;
@@ -43,6 +44,7 @@ pub struct LibraryRequest {
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub enum LibraryAction {
+    Accounts(AccountAction),
     Backup,
     ListBackups,
     Restore {
@@ -157,6 +159,9 @@ pub struct Row {
 
 #[derive(Serialize, TS)]
 pub struct LibraryReply {
+    accounts: Vec<AccountRow>,
+    offline: bool,
+    account_result: Option<AccountResult>,
     backups: Vec<String>,
     #[serde(skip)]
     pub pgn: Option<String>,
@@ -242,7 +247,7 @@ async fn action(
     backups: &mut Vec<String>,
 ) -> Result<(Notice, Option<String>), ()> {
     match &input.action {
-        None => Ok((Notice::Ready, None)),
+        None | Some(LibraryAction::Accounts(_)) => Ok((Notice::Ready, None)),
         Some(LibraryAction::Backup) => match db.backup().await {
             Ok(name) => {
                 backups.push(name);
@@ -304,7 +309,16 @@ async fn action(
     }
 }
 
+#[cfg(test)]
 pub async fn handle(db: &Library, input: LibraryRequest) -> Result<LibraryReply, ()> {
+    dispatch(db, &Accounts::default(), input).await
+}
+
+pub async fn dispatch(
+    db: &Library,
+    accounts: &Accounts,
+    input: LibraryRequest,
+) -> Result<LibraryReply, ()> {
     if input.request.is_empty()
         || input.session.is_empty()
         || input.request.len() > 80
@@ -336,6 +350,17 @@ pub async fn handle(db: &Library, input: LibraryRequest) -> Result<LibraryReply,
         .as_ref()
         .map(WorkspaceInput::validated)
         .transpose()?;
+    let _restore = if matches!(input.action, Some(LibraryAction::Restore { .. })) {
+        Some(accounts.drain().await)
+    } else {
+        None
+    };
+    let account_result = match &input.action {
+        Some(LibraryAction::Accounts(action)) => {
+            Some(accounts.run(db, number(&input.revision)?, action).await?)
+        }
+        _ => None,
+    };
     let mut backups = vec![];
     let (mut notice, pgn) = action(db, &input, &mut backups).await?;
     let mut rows = vec![];
@@ -356,6 +381,9 @@ pub async fn handle(db: &Library, input: LibraryRequest) -> Result<LibraryReply,
     }
     let (summary, page) = db.browse(&search).await.map_err(|_| ())?;
     Ok(LibraryReply {
+        accounts: crate::accounts::rows(db).await?,
+        offline: accounts.offline(),
+        account_result,
         backups,
         pgn,
         exported: None,

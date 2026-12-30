@@ -1,4 +1,32 @@
 const en = {
+  accounts: "Public games",
+  syncHint:
+    "Starts offline. Refresh sends the username to the selected platform to download finished games. Disconnecting keeps games and progress.",
+  enableNetwork: "Offline · Enable network",
+  stopNetwork: "Stop refresh and go offline",
+  username: "Public username",
+  connect: "Add account",
+  disconnect: "Disconnect",
+  refreshGames: "Refresh games",
+  refreshing: "Refreshing games for",
+  noAccounts: "No connected accounts.",
+  Offline: "Offline. Saved games are available.",
+  Online: "Network enabled. Choose an account to refresh.",
+  Connected: "Account added.",
+  Disconnected: "Account disconnected. Games retained.",
+  Unchanged: "Account list unchanged.",
+  Stale: "Library changed or busy. Check the list and retry.",
+  InvalidAccount:
+    "Check the account. Use letters A–Z, digits, hyphens or underscores.",
+  Interrupted: "Refresh stopped. Enable the network to resume.",
+  NetworkFailure: "Check your connection and username, then retry.",
+  ProviderData:
+    "Could not verify the provider data. Saved games retained. Retry refresh later.",
+  StorageFailure: "Could not save games. Check disk space and retry.",
+  retryAfter: "Retry after",
+  processed: "Processed including repeats",
+  skipped: "Skipped",
+  moreGames: "More games available. Refresh again to continue.",
   review: "Main line review",
   nodeTarget: "Node target",
   loadReview: "Load saved review",
@@ -189,6 +217,37 @@ const en = {
 };
 
 const ru: Partial<typeof en> = {
+  accounts: "Публичные партии",
+  syncHint:
+    "При запуске сеть выключена. При обновлении Tempo передаёт имя игрока выбранной платформе и загружает завершённые партии. При отключении аккаунта партии и прогресс сохраняются.",
+  enableNetwork: "Офлайн · Включить сеть",
+  stopNetwork: "Остановить обновление и выключить сеть",
+  username: "Публичное имя игрока",
+  connect: "Добавить аккаунт",
+  disconnect: "Отключить аккаунт",
+  refreshGames: "Обновить партии",
+  refreshing: "Обновляем партии игрока",
+  noAccounts: "Подключённых аккаунтов нет.",
+  Offline: "Сеть выключена. Сохранённые партии доступны.",
+  Online: "Сеть включена. Выберите аккаунт для обновления.",
+  Connected: "Аккаунт добавлен.",
+  Disconnected: "Аккаунт отключён. Партии сохранены.",
+  Unchanged: "Список аккаунтов не изменился.",
+  Stale:
+    "Библиотека изменилась или занята. Проверьте список и повторите попытку.",
+  InvalidAccount:
+    "Проверьте аккаунт. В имени допустимы латинские буквы, цифры, дефис и подчёркивание.",
+  Interrupted: "Обновление остановлено. Включите сеть, чтобы продолжить.",
+  NetworkFailure:
+    "Проверьте подключение и имя игрока, затем повторите попытку.",
+  ProviderData:
+    "Не удалось проверить данные платформы. Сохранённые партии доступны. Повторите обновление позже.",
+  StorageFailure:
+    "Не удалось сохранить партии. Проверьте место на диске и повторите попытку.",
+  retryAfter: "Повторите после",
+  processed: "Обработано с учётом повторов",
+  skipped: "Пропущено",
+  moreGames: "Есть ещё партии. Повторите обновление, чтобы продолжить.",
   review: "Разбор основной линии",
   nodeTarget: "Лимит узлов",
   loadReview: "Загрузить сохранённый разбор",

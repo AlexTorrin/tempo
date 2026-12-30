@@ -266,3 +266,98 @@ test("a late matched search response cannot replace the newer query", async () =
   expect(screen.queryByText("<script>Анна</script> — Bob")).toBeNull();
   screen.getByDisplayValue("New");
 });
+
+test("manual refresh retries, reports partial progress and ignores late replies after going offline", async () => {
+  const user = userEvent.setup();
+  const account = {
+    site: "ChessCom",
+    username: "Alice",
+    white: "1",
+    black: "0",
+  };
+  function respond(
+    offline: boolean,
+    account_result: unknown,
+    accounts = [account],
+  ) {
+    vi.mocked(invoke).mockImplementationOnce((_command, args) => {
+      const { input } = args as { input: object };
+      return Promise.resolve({
+        ...input,
+        accounts,
+        offline,
+        account_result,
+        games: "1",
+        studies: "0",
+        notice: "Ready",
+        rows: [],
+        entries: [],
+        next: null,
+      });
+    });
+  }
+  respond(true, null, []);
+  render(<App />);
+  await user.selectOptions(
+    await screen.findByLabelText("Платформа"),
+    "ChessCom",
+  );
+  respond(true, "Connected");
+  await user.type(
+    screen.getByLabelText("Публичное имя игрока"),
+    "Alice{Enter}",
+  );
+  expect(vi.mocked(invoke).mock.calls.at(-1)).toMatchObject([
+    "local_library",
+    {
+      input: {
+        action: {
+          Accounts: {
+            Configure: { site: "ChessCom", username: "Alice", connected: true },
+          },
+        },
+      },
+    },
+  ]);
+  const refresh = await screen.findByRole("button", {
+    name: "Обновить партии Chess.com · Alice",
+  });
+  expect(refresh.matches(":disabled")).toBe(true);
+  respond(false, "Online");
+  await user.click(screen.getByText(/Включить сеть/));
+  respond(false, "NetworkFailure");
+  await user.click(refresh);
+  await screen.findByText(/Проверьте подключение/);
+  respond(false, { Refreshed: { processed: 1, skipped: 2, more: true } });
+  await user.click(refresh);
+  await screen.findByText(
+    /с учётом повторов: 1 · Пропущено: 2.*Есть ещё партии/,
+  );
+  let finish = () => {};
+  vi.mocked(invoke).mockImplementationOnce(
+    (_command, args) =>
+      new Promise((resolve) => {
+        const { input } = args as { input: object };
+        finish = () =>
+          resolve({
+            ...input,
+            games: "99",
+            studies: "0",
+            accounts: [],
+            entries: [],
+            offline: false,
+          });
+      }),
+  );
+  await user.click(refresh);
+  await screen.findByText(/Обновляем партии игрока Alice/);
+  respond(true, "Offline");
+  await user.click(screen.getByText(/Остановить обновление/));
+  await act(async () => {
+    finish();
+    await Promise.resolve();
+  });
+  await screen.findByText(/Сеть выключена. Сохранённые партии доступны/);
+  expect(refresh.matches(":disabled")).toBe(true);
+  screen.getByText("Белые: 1 · Чёрные: 0");
+});

@@ -47,7 +47,7 @@ pub struct Providers {
     online: watch::Sender<Option<CancellationToken>>,
     lichess: Mutex<()>,
     chess: Mutex<()>,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "loopback-tests"))]
     origin: Option<String>,
 }
 
@@ -66,9 +66,20 @@ impl Providers {
             online: watch::channel(None).0,
             lichess: Mutex::new(()),
             chess: Mutex::new(()),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "loopback-tests"))]
             origin: None,
         })
+    }
+
+    #[cfg(feature = "loopback-tests")]
+    pub fn loopback(port: u16) -> Result<Self> {
+        let mut providers = Self::new()?;
+        providers.origin = Some(format!("http://127.0.0.1:{port}"));
+        Ok(providers)
+    }
+
+    pub fn offline(&self) -> bool {
+        self.online.borrow().is_none()
     }
 
     pub fn set_offline(&self, offline: bool) {

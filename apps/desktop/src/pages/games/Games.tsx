@@ -11,6 +11,7 @@ import {
   type SearchInput,
   type WorkspaceAction,
 } from "../../shared/ipc";
+import { Accounts } from "./Accounts";
 import { Browse } from "./Browse";
 import { Board } from "./Board";
 
@@ -28,9 +29,19 @@ const samples = {
   Manual: "e4 e5 Nf3 Nc6",
 };
 
+function refreshTarget(action: LibraryAction | null) {
+  if (!action || typeof action !== "object" || !("Accounts" in action))
+    return "";
+  const request = action.Accounts;
+  return typeof request === "object" && "Refresh" in request
+    ? request.Refresh.username
+    : "";
+}
+
 export function useLibrary() {
   const [reply, setReply] = useState<LibraryReply>();
   const [failure, setFailure] = useState("");
+  const [refreshing, setRefreshing] = useState("");
   const [pending, setPending] = useState(true);
   const [kind, setKind] = useState<InputKind>("Pgn");
   const [drafts, setDrafts] = useState({ Pgn: "", Fen: "", Manual: "" });
@@ -47,6 +58,7 @@ export function useLibrary() {
     action: LibraryAction | null = null,
   ) {
     const active = ++generation.current;
+    setRefreshing(refreshTarget(action));
     setPending(true);
     setFailure("");
     setReport("");
@@ -64,7 +76,10 @@ export function useLibrary() {
     } catch {
       if (active === generation.current) setFailure(text.failed);
     } finally {
-      if (active === generation.current) setPending(false);
+      if (active === generation.current) {
+        setPending(false);
+        setRefreshing("");
+      }
     }
   }
   useEffect(() => {
@@ -101,6 +116,7 @@ export function useLibrary() {
     reply,
     failure,
     pending,
+    refreshing,
     kind,
     report,
     query,
@@ -116,7 +132,10 @@ export function useLibrary() {
       if (restore) setQuery(initialQuery);
     },
     act: (action: LibraryAction) => {
-      if (reply) void send(null, reply.revision, query, null, action);
+      if (!reply) return;
+      const next = refreshTarget(action) ? { ...query, before: null } : query;
+      setQuery(next);
+      void send(null, reply.revision, next, null, action);
     },
     board: (action: WorkspaceAction) => {
       void send(null, reply?.revision ?? "0", query, {
@@ -347,6 +366,14 @@ export function Games({ library: l }: { library: Model }) {
         {l.pending && (l.reply ? text.saving : text.loading)}
         {l.reply && l.report && <Report reply={l.reply} label={l.report} />}
       </div>
+      {l.reply?.accounts && (
+        <Accounts
+          reply={l.reply}
+          pending={l.pending}
+          refreshing={l.refreshing}
+          act={l.act}
+        />
+      )}
     </div>
   );
 }
