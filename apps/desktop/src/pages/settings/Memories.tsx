@@ -306,7 +306,7 @@ function Page({
 }
 
 function success(action: MemoryAction, reply: MemoryReply) {
-  if (reply.exported) return text.exported + " · " + reply.exported;
+  if (reply.exported) return t.exported + " · " + reply.exported;
   if (action === "Read") return "";
   if (typeof action === "object" && "Forget" in action) return t.removed;
   return t.changed;

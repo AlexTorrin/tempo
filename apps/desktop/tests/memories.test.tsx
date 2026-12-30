@@ -64,7 +64,7 @@ test("inspect provenance, export one note, correct and explicitly forget", async
   screen.getByText(/s:3/);
   responses.push({ exported: "exports/13.json" });
   await press("Экспорт в JSON");
-  await screen.findByText(/exports\/13.json/);
+  await screen.findByText("Заметка сохранена в JSON · exports/13.json");
   expect(calls.at(-1)).toMatchObject({
     revision: "4",
     action: { Export: "13" },
@@ -102,7 +102,12 @@ test("inspect provenance, export one note, correct and explicitly forget", async
 test("persona preview only displays text and reset persists through IPC", async () => {
   const { user, calls, responses, press } = setup();
   await press("Открыть память и стиль");
-  await user.selectOptions(screen.getByLabelText("Тон общения"), "Strict");
+  const tone = screen.getByLabelText("Тон общения");
+  await user.selectOptions(tone, "Friendly");
+  screen.getByText(/Не спешите/);
+  await user.selectOptions(tone, "Adaptive");
+  screen.getByText(/Начните с одного изменения/);
+  await user.selectOptions(tone, "Strict");
   await screen.findByText(/Назовите угрозу/);
   const hostile = "<img src=x> board.open +9";
   await user.type(screen.getByLabelText("Личные пожелания к стилю"), hostile);

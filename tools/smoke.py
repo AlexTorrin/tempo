@@ -75,8 +75,16 @@ def editable(node):
 
 
 def submit(app, text, expected, label=None, action="Импортировать"):
-    field = wait_for(app, lambda node: editable(node) and (
-        node.get_name() == label if label else node.get_name().startswith(("Вставьте", "Введите"))))
+    def matches(node):
+        if not editable(node):
+            return False
+        name = node.get_name()
+        if not label:
+            return name.startswith(("Вставьте", "Введите"))
+        # WebKitGTK can include a prefilled value in a wrapping label.
+        return name == label or name == f"{label} {content(node)}"
+
+    field = wait_for(app, matches)
     if not Atspi.Component.grab_focus(field):
         raise RuntimeError("Cannot focus notation")
     wait_for(app, lambda node: editable(node) and node.get_name() == field.get_name()
@@ -105,6 +113,51 @@ def submit(app, text, expected, label=None, action="Импортировать")
     click(app, action)
     wait_for(app, named(expected))
     print("Native library:", expected)
+
+
+def memory_after_restart(app, exports):
+    click(app, "Настройки")
+    click(app, "Открыть память и стиль")
+    wait_for(app, lambda node: editable(node) and content(node) == "Ask first")
+    link = wait_for(app, lambda node: node.get_role() == Atspi.Role.CHECK_BOX
+                    and named("Связать с текущим ходом")(node))
+    if not link.do_action(0):
+        raise RuntimeError("Cannot link the note to e4")
+    submit(app, "Check threats", "Слова игрока", label="Новая заметка игрока",
+           action="Добавить заметку")
+    wait_for(app, named("Узел исходной партии s:"))
+    submit(app, "missing", "Заметок не найдено.", label="Точная фраза", action="Найти заметки")
+    submit(app, "Check threats", "Слова игрока", label="Точная фраза", action="Найти заметки")
+    click(app, "Экспорт в JSON")
+    wait_for(app, named("Заметка сохранена в JSON"))
+    [saved] = exports.glob("*.json")
+    original = saved.read_text()
+    document = json.loads(original)
+    entry = document["entry"]
+    assert document["scope"] == "Profile" and "Ask first" not in original
+    assert entry["text"] == "Check threats" and entry["origin"] == "Player"
+    assert entry["source"]["game"] == "1" and entry["source"]["record"] == "1"
+    wait_for(app, named("Узел исходной партии " + entry["source"]["node"]))
+    click(app, "Исправить заметку")
+    submit(app, "Check threats first", "Сохранено на устройстве.",
+           label="Исправить заметку", action="Сохранить исправление")
+    click(app, "Забыть")
+    click(app, "Отмена")
+    wait_for(app, named("Check threats first"))
+    click(app, "Забыть")
+    click(app, "Удалить заметку и зависимые сводки")
+    wait_for(app, named("Заметка и зависимые сводки удалены."))
+    assert saved.read_text() == original
+    click(app, "Вернуть сократический стиль")
+    wait_for(app, named("Сохранено на устройстве."))
+    click(app, "Партии")
+    click(app, "Настройки")
+    click(app, "Открыть память и стиль")
+    wait_for(app, named("Заметок не найдено."))
+    wait_for(app, named("Стиль тренера · Сократический"))
+    wait_for(app, lambda node: editable(node) and node.get_name() == "Личные пожелания к стилю"
+             and not content(node).strip())
+    print("Native memory: restored style, linked e4, searched, exported JSON, corrected, cancelled, forgot and reset")
 
 
 def engine_retry(app, directory):
@@ -269,6 +322,9 @@ with tempfile.TemporaryDirectory() as profile:
                 raise RuntimeError("Cannot activate Settings")
             value = wait_for(process, version_value)
             print("Native Settings version:", Atspi.Text.get_text(value, 0, -1))
+            click(process, "Открыть память и стиль")
+            submit(process, "Ask first", "Сохранено на устройстве.",
+                   label="Личные пожелания к стилю", action="Сохранить стиль")
             click(process, "Настройки моделей")
             wait_for(process, named("LM Studio · на этот сеанс"))
             wait_for(process, named("Нет сети. Для проверки OpenAI"))
@@ -317,5 +373,6 @@ with tempfile.TemporaryDirectory() as profile:
             submit(process, "Nobody", "Подходящих записей нет.", label="Игрок", action="Найти")
             submit(process, "АННА", "Анна — Bob", label="Игрок", action="Найти")
             submit(process, '[White "Анна"]\n[Black "Bob"]\n\n1.e4 (1.d4) e5 *\n\n1.e5 *', "Уже в библиотеке")
+            memory_after_restart(process, exports)
         finally:
             process.terminate()

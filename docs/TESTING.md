@@ -21,6 +21,14 @@ Run `cargo test --locked -p adapters --test memory`,
    The fixtures also treat markup as plain text, reject an extra tool
    property and check the isolated style field in the local model input.
 
+On Linux, `just check` runs `tools/smoke.py` against the bundled app in a
+temporary profile. Save a preference before backup and check it after
+restore and restart. At the imported e4 position, link a profile note,
+search for a missing phrase and an exact match, then verify the JSON
+notice and file. Check that the preference stays private, cancellation
+keeps the correction, and forgetting leaves the export intact. Reopen
+Settings to verify the empty profile and reset style.
+
 ## 06A.2 · Branching dialogue walkthrough
 
 After `source .local/env`, run
