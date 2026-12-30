@@ -30,6 +30,8 @@ const samples = {
   Manual: "e4 e5 Nf3 Nc6",
 };
 
+type Lane = "board" | "library" | "accounts";
+
 function refreshTarget(action: LibraryAction | null) {
   if (!action || typeof action !== "object" || !("Accounts" in action))
     return "";
@@ -39,33 +41,67 @@ function refreshTarget(action: LibraryAction | null) {
     : "";
 }
 
+function laneOfAction(action: LibraryAction | null): Lane {
+  return action && typeof action === "object" && "Accounts" in action
+    ? "accounts"
+    : "library";
+}
+
+function numericBoardRevision(value: LibraryReply | undefined) {
+  const revision = value?.board?.view?.revision;
+  if (revision === undefined) return null;
+  const parsed = Number(revision);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export function useLibrary() {
   const [reply, setReply] = useState<LibraryReply>();
-  const [failure, setFailure] = useState("");
+  const [busy, setBusy] = useState<Record<Lane, boolean>>({
+    board: false,
+    library: false,
+    accounts: false,
+  });
+  const [laneFailure, setLaneFailure] = useState<Record<Lane, string>>({
+    board: "",
+    library: "",
+    accounts: "",
+  });
   const [refreshing, setRefreshing] = useState("");
-  const [pending, setPending] = useState(true);
   const [kind, setKind] = useState<InputKind>("Pgn");
   const [drafts, setDrafts] = useState({ Pgn: "", Fen: "", Manual: "" });
   const [file, setFile] = useState<Source>();
   const [report, setReport] = useState("");
   const [query, setQuery] = useState(initialQuery);
-  const generation = useRef(0);
+  const generations = useRef<Record<Lane, number>>({
+    board: 0,
+    library: 0,
+    accounts: 0,
+  });
+  const pollSeq = useRef(0);
+  const boardRevision = useRef<number | null>(null);
+  const [lastAccount, setLastAccount] = useState<LibraryAction>();
   const [statusFailed, setStatusFailed] = useState(false);
   const coach = useCoach(
     reply?.board?.revision ?? reply?.board?.view?.revision ?? "0",
     reply?.revision ?? "0",
-    () => void send(null, reply?.revision ?? "0"),
+    () => void send("board", null, reply?.revision ?? "0"),
   );
 
+  function setLaneBusy(lane: Lane, value: boolean) {
+    setBusy((prev) => ({ ...prev, [lane]: value }));
+  }
+  function setLaneFailureValue(lane: Lane, value: string) {
+    setLaneFailure((prev) => ({ ...prev, [lane]: value }));
+  }
+
   useEffect(() => {
-    if (pending || !reply?.progress) return;
+    if (busy.library || !reply?.progress) return;
     const scheduled = !reply.offline && reply.accounts.some((a) => a.minutes);
     if (!scheduled && !reply.progress.nodes) return;
-    const active = generation.current;
-    let disposed = false;
+    const seq = ++pollSeq.current;
     let timer = window.setTimeout(update, 3000);
     function update() {
-      if (!reply) return;
+      if (!reply || pollSeq.current !== seq) return;
       void localLibrary(reply.revision, null, query).then(
         ({
           progress,
@@ -77,102 +113,129 @@ export function useLibrary() {
           revision,
           offline,
         }) => {
-          if (disposed || generation.current !== active) return;
+          if (pollSeq.current !== seq) return;
           setStatusFailed(false);
-          setReply({
-            ...reply,
-            progress,
-            accounts,
-            games,
-            studies,
-            entries,
-            next,
-            revision,
-            offline,
-          });
+          setReply((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  progress,
+                  accounts,
+                  games,
+                  studies,
+                  entries,
+                  next,
+                  revision,
+                  offline,
+                }
+              : prev,
+          );
         },
         () => {
-          if (disposed || generation.current !== active) return;
+          if (pollSeq.current !== seq) return;
           setStatusFailed(true);
           timer = window.setTimeout(update, 3000);
         },
       );
     }
     return () => {
-      disposed = true;
+      pollSeq.current++;
       window.clearTimeout(timer);
     };
-  }, [reply, pending, query]);
+  }, [reply, busy.library, query]);
+
+  function applyReply(result: LibraryReply) {
+    const incoming = numericBoardRevision(result);
+    const current = boardRevision.current;
+    if (incoming !== null && (current === null || incoming > current))
+      boardRevision.current = incoming;
+    setReply((prev) => {
+      const previous = numericBoardRevision(prev);
+      return prev &&
+        incoming !== null &&
+        previous !== null &&
+        incoming < previous
+        ? { ...result, board: prev.board }
+        : result;
+    });
+    setStatusFailed(false);
+  }
 
   async function send(
+    lane: Lane,
     source: Source | null,
     revision: string,
     search: SearchInput = query,
     board: { revision: string; action: WorkspaceAction } | null = null,
     action: LibraryAction | null = null,
   ) {
-    const active = ++generation.current;
-    setRefreshing(refreshTarget(action));
-    setPending(true);
-    setFailure("");
-    setReport("");
-    try {
-      const result = await localLibrary(
-        revision,
-        source,
-        search,
-        board,
-        action,
-      );
-      if (active !== generation.current) return;
-      setReply(result);
-      setStatusFailed(false);
-      setReport(source?.label ?? "");
-    } catch {
-      if (active === generation.current) setFailure(text.failed);
-    } finally {
-      if (active === generation.current) {
-        setPending(false);
-        setRefreshing("");
-      }
-    }
+    const active = ++generations.current[lane];
+    if (lane === "accounts") setRefreshing(refreshTarget(action));
+    setLaneBusy(lane, true);
+    setLaneFailureValue(lane, "");
+    if (lane === "library") setReport("");
+    const outcome = await localLibrary(
+      revision,
+      source,
+      search,
+      board,
+      action,
+    ).then(
+      (value) => ({ ok: true as const, value }),
+      () => ({ ok: false as const }),
+    );
+    if (active !== generations.current[lane]) return;
+    if (outcome.ok) {
+      applyReply(outcome.value);
+      if (lane === "library") setReport(source?.label ?? "");
+    } else setLaneFailureValue(lane, text.failed);
+    setLaneBusy(lane, false);
+    if (lane === "accounts") setRefreshing("");
   }
   useEffect(() => {
-    void send(null, "0");
+    void send("library", null, "0");
     return () => {
-      generation.current++;
+      generations.current = { board: 0, library: 0, accounts: 0 };
     };
   }, []);
 
   function reset() {
-    if (reply && failure === text.fileError) setFailure("");
+    if (reply && laneFailure.library === text.fileError)
+      setLaneFailureValue("library", "");
     setReport("");
   }
   async function choose(selected: File) {
     reset();
-    setPending(true);
+    setLaneBusy("library", true);
     try {
       setFile(await selectedPgn(selected));
     } catch {
-      setFailure(text.fileError);
+      setLaneFailureValue("library", text.fileError);
     } finally {
-      setPending(false);
+      setLaneBusy("library", false);
     }
   }
   function submit(raw: string) {
-    if (!reply) return void send(null, "0", query);
+    if (!reply) return void send("library", null, "0", query);
     const source =
       kind === "Pgn" && file ? file : { kind, label: text[kind], raw };
     const first = { ...query, before: null };
     setQuery(first);
-    void send(source, reply.revision, first);
+    void send("library", source, reply.revision, first);
+  }
+  function retryAccount() {
+    if (!reply || !lastAccount) return;
+    void send("accounts", null, reply.revision, query, null, lastAccount);
   }
   return {
     coach,
     reply,
     statusFailed,
-    failure,
-    pending: pending || coach.busy,
+    lanes: {
+      board: { pending: busy.board, failure: laneFailure.board },
+      library: { pending: busy.library, failure: laneFailure.library },
+      accounts: { pending: busy.accounts, failure: laneFailure.accounts },
+    },
     refreshing,
     kind,
     report,
@@ -181,6 +244,7 @@ export function useLibrary() {
       const restore = typeof action === "object" && "Restore" in action;
       if (restore) coach.select("");
       void send(
+        "library",
         null,
         reply?.revision ?? "0",
         restore ? initialQuery : query,
@@ -191,7 +255,10 @@ export function useLibrary() {
     },
     act: (action: LibraryAction) => {
       if (!reply) return;
+      const lane = laneOfAction(action);
+      if (lane === "accounts") setLastAccount(action);
       if (
+        lane === "accounts" &&
         typeof action === "object" &&
         "Accounts" in action &&
         typeof action.Accounts === "object" &&
@@ -200,19 +267,23 @@ export function useLibrary() {
         coach.select("");
       const next = refreshTarget(action) ? { ...query, before: null } : query;
       setQuery(next);
-      void send(null, reply.revision, next, null, action);
+      void send(lane, null, reply.revision, next, null, action);
     },
     board: (action: WorkspaceAction) => {
       coach.reset();
-      void send(null, reply?.revision ?? "0", query, {
+      void send("board", null, reply?.revision ?? "0", query, {
         revision: reply?.board?.revision ?? reply?.board?.view?.revision ?? "0",
         action,
       });
     },
+    refreshBoard: () => {
+      void send("board", null, reply?.revision ?? "0", query);
+    },
     search: (next: SearchInput) => {
       setQuery(next);
-      void send(null, reply?.revision ?? "0", next);
+      void send("library", null, reply?.revision ?? "0", next);
     },
+    retryAccount,
     choose,
     submit,
     file: kind === "Pgn" ? file : undefined,
@@ -248,7 +319,7 @@ function SourceActions({ library: l }: { library: Model }) {
         l.act({ Collect: { game, name, add: true } });
       }}
     >
-      <fieldset disabled={l.pending || !!l.failure}>
+      <fieldset disabled={l.lanes.library.pending || !!l.lanes.library.failure}>
         <legend>
           {text.game} #{game} · {text.sourceRecord} #{record}
         </legend>
@@ -397,13 +468,7 @@ function Workspace({
   library: Model;
   analysis?: boolean;
 }) {
-  const coach = l.reply && (
-    <Coach
-      model={l.coach}
-      reply={l.reply}
-      disabled={l.pending || !!l.failure}
-    />
-  );
+  const coach = l.reply && <Coach model={l.coach} reply={l.reply} />;
   return (
     <>
       {!l.reply?.board?.view && coach}
@@ -413,10 +478,10 @@ function Workspace({
           analysis={analysis}
           coach={l.coach}
           state={l.reply.board}
-          pending={l.pending}
-          unavailable={!!l.failure}
+          pending={l.lanes.board.pending}
+          unavailable={!!l.lanes.board.failure}
           act={l.board}
-          refresh={() => l.search(l.query)}
+          refresh={l.refreshBoard}
         />
       )}
     </>
@@ -451,24 +516,32 @@ export function Games({
           }}
         >
           <h2>{text.importTitle}</h2>
-          <fieldset disabled={l.pending || !l.reply}>
+          <fieldset disabled={l.lanes.library.pending || !l.reply}>
             <Editor library={l} />
           </fieldset>
-          {l.failure && <p role="alert">{l.failure}</p>}
-          <button className="submit" disabled={l.pending} type="submit">
+          {l.lanes.library.failure && (
+            <p role="alert">{l.lanes.library.failure}</p>
+          )}
+          <button
+            className="submit"
+            disabled={l.lanes.library.pending}
+            type="submit"
+          >
             <Import aria-hidden />
-            {l.failure === text.failed ? text.retry : text.save}
+            {l.lanes.library.failure === text.failed ? text.retry : text.save}
           </button>
         </form>
         <div role="status" aria-live="polite">
-          {l.pending && (l.reply ? text.saving : text.loading)}
+          {l.lanes.library.pending && (l.reply ? text.saving : text.loading)}
           {l.reply && l.report && <Report reply={l.reply} label={l.report} />}
         </div>
         {l.reply?.accounts && (
           <Accounts
             statusFailed={l.statusFailed}
             reply={l.reply}
-            pending={l.pending}
+            pending={l.lanes.accounts.pending}
+            failure={l.lanes.accounts.failure}
+            retry={l.retryAccount}
             refreshing={l.refreshing}
             act={l.act}
           />

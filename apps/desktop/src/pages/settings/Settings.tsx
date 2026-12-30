@@ -13,8 +13,7 @@ import { text } from "../../shared/i18n";
 
 type Controls = {
   reply?: LibraryReply;
-  pending: boolean;
-  failure: string;
+  lanes: { library: { pending: boolean; failure: string } };
   backup: (action: LibraryAction) => void;
   query: SearchInput;
   search: (query: SearchInput) => void;
@@ -65,7 +64,12 @@ export function Settings({ library }: { library: Controls }) {
           <dd>{info.platform}</dd>
         </dl>
       )}
-      <Backups {...library} />
+      <Backups
+        reply={library.reply}
+        pending={library.lanes.library.pending}
+        failure={library.lanes.library.failure}
+        backup={library.backup}
+      />
       <Memories
         key={
           library.reply?.notice === "Restored" ? library.reply.request : "live"
@@ -78,7 +82,12 @@ export function Settings({ library }: { library: Controls }) {
   );
 }
 
-function Backups({ reply, pending, failure, backup }: Controls) {
+function Backups({
+  reply,
+  pending,
+  failure,
+  backup,
+}: Pick<Controls, "reply" | "backup"> & { pending: boolean; failure: string }) {
   const [listed, setListed] = useState(false);
   const notice = reply?.notice;
   const failed =

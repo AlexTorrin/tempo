@@ -8,8 +8,7 @@ import type {
 } from "../../shared/ipc";
 
 interface Model {
-  pending: boolean;
-  failure: string;
+  lanes: { library: { pending: boolean; failure: string } };
   reply?: LibraryReply;
   query: SearchInput;
   search: (query: SearchInput) => void;
@@ -20,8 +19,8 @@ const kinds = ["All", "Games", "Studies"] as const;
 const results = ["1-0", "0-1", "1/2-1/2", "*"];
 
 function Entries({ library: l }: { library: Model }) {
-  if (l.pending) return <p role="status">{text.loading}</p>;
-  if (l.failure || !l.reply) return null;
+  if (l.lanes.library.pending) return <p role="status">{text.loading}</p>;
+  if (l.lanes.library.failure || !l.reply) return null;
   return (
     <>
       {l.reply.entries.length === 0 ? (
@@ -95,7 +94,7 @@ export function Browse({ library: l }: { library: Model }) {
     <section
       aria-label={text.savedGames}
       className="browse"
-      aria-busy={l.pending}
+      aria-busy={l.lanes.library.pending}
     >
       <h2>{text.savedGames}</h2>
       {l.reply?.notice === "CollectionFailed" && (
@@ -169,7 +168,7 @@ export function Browse({ library: l }: { library: Model }) {
         <button type="submit">{text.search}</button>
       </form>
       <Entries library={l} />
-      {l.failure && (
+      {l.lanes.library.failure && (
         <button type="button" onClick={() => l.search(l.query)}>
           {text.retrySearch}
         </button>

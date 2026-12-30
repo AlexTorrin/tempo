@@ -1,5 +1,28 @@
 # Quality gates
 
+## UX.2.3 · Panel request isolation
+
+`useLibrary` keeps busy and failure state per panel lane: board, library
+(search, import, collections, backups) and accounts. Coach keeps its own
+job identity and Analysis keeps its own running-request guard, so none of
+them merges into a global pending lock. A lane's generation discards its own
+stale replies; a reply whose board revision is older than the acknowledged
+board keeps the current board slice. Board failures are shown and retried
+from the board panel only; account failures retry the last account action.
+No IPC, schema, Rust or evidence behaviour changed.
+
+Run `pnpm exec vitest run apps/desktop/tests/board.test.tsx` and `just check`.
+The fixtures start a coach turn, a library search and an account refresh
+while each is still in flight, then flip the board and expect the board
+request to be issued. A library reply resolving after the flip must not
+revert the acknowledged position. The same three fixtures fail against the
+previous global `pending` implementation.
+
+Manual demo: open a game, ask the coach for a verified line and, before it
+answers, flip the board or type a UCI move. Then start a library search and
+flip again; the search result must not undo the flip. With an account
+connected, start a refresh and flip the board before it finishes.
+
 ## UX.2.2 · Opened workspace
 
 `app` owns mode navigation. `pages/games` keeps the opened board and coach

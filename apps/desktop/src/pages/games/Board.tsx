@@ -397,7 +397,7 @@ export function Board({
     return state.notice === "Ready" ? null : (
       <p role="alert">{notices[state.notice]}</p>
     );
-  const disabled = pending || unavailable || !!coach.active;
+  const disabled = pending || unavailable;
   return (
     <section
       ref={workspace}
@@ -435,7 +435,7 @@ export function Board({
             {pending && <p role="status">{text.loading}</p>}
             {unavailable && (
               <div>
-                <p role="status">{text.boardUnavailable}</p>
+                <p role="alert">{text.boardUnavailable}</p>
                 <button type="button" disabled={pending} onClick={refresh}>
                   {text.retryBoard}
                 </button>
@@ -475,7 +475,7 @@ export function Board({
                   })
                 }
                 revision={view.revision}
-                disabled={disabled || coach.reading}
+                disabled={coach.reading}
                 jump={(node) => {
                   act({ Select: { node } });
                   workspace.current?.focus();

@@ -839,6 +839,109 @@ test("failed list selection retains the acknowledged current ply without replay"
   ).toBe("Начальная позиция");
 });
 
+test("coach request in flight does not lock the board", async () => {
+  const user = userEvent.setup();
+  vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+    if (cmd === "local_library") {
+      const { input } = args as { input: { board?: unknown } };
+      return Promise.resolve(
+        input.board
+          ? reply(args, { ...rootView, revision: "2", black: true })
+          : reply(args),
+      );
+    }
+    const { input } = args as { input: { action: unknown } };
+    if (input.action === "Cancel") return coachReply(args, "Progress");
+    return new Promise(() => undefined);
+  });
+  render(<App />);
+  await user.click(await screen.findByText("Покажи проверенный вариант"));
+  await screen.findByText("Отменить запрос");
+  const flip = screen.getByRole("button", { name: "Перевернуть доску" });
+  expect(flip.matches(":disabled")).toBe(false);
+  await user.click(flip);
+  await screen.findByText(/Чёрные снизу/);
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: { board: { action: "Flip" } },
+  });
+});
+
+test("library search does not lock the board and a stale library reply does not revert it", async () => {
+  const user = userEvent.setup();
+  let resolveSearch: (value: unknown) => void = () => {
+    throw new Error("Missing search");
+  };
+  vi.mocked(invoke)
+    .mockImplementationOnce((_command, args) => Promise.resolve(reply(args)))
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSearch = resolve;
+        }),
+    )
+    .mockImplementationOnce((_command, args) =>
+      Promise.resolve(reply(args, { ...rootView, revision: "2", black: true })),
+    );
+  render(<App />);
+  await screen.findByRole("region", { name: "Доска партии" });
+  await user.click(screen.getByText("Найти"));
+  const flip = screen.getByRole("button", { name: "Перевернуть доску" });
+  expect(flip.matches(":disabled")).toBe(false);
+  await user.click(flip);
+  await screen.findByText(/Чёрные снизу/);
+  await act(async () => {
+    resolveSearch(reply(vi.mocked(invoke).mock.calls[1][1]));
+    await Promise.resolve();
+  });
+  await screen.findByText(/Чёрные снизу/);
+  expect(screen.getByLabelText("Текущая FEN").textContent).toBe(rootView.fen);
+});
+
+test("account refresh does not lock the board", async () => {
+  const user = userEvent.setup();
+  const account = {
+    id: "1",
+    username: "Alice",
+    site: "Lichess" as const,
+    white: "1",
+    black: "0",
+    minutes: null,
+  };
+  const progress = {
+    pending: "0",
+    nodes: null,
+    running: false,
+    failed: false,
+    syncing: false,
+    sync_failed: false,
+  };
+  vi.mocked(invoke)
+    .mockImplementationOnce((_command, args) =>
+      Promise.resolve({
+        ...reply(args),
+        accounts: [account],
+        offline: false,
+        progress,
+      }),
+    )
+    .mockImplementationOnce(() => new Promise(() => undefined))
+    .mockImplementationOnce((_command, args) =>
+      Promise.resolve(reply(args, { ...rootView, revision: "2", black: true })),
+    );
+  render(<App />);
+  const refresh = await screen.findByRole("button", {
+    name: "Обновить партии Lichess · Alice",
+  });
+  await user.click(refresh);
+  const flip = screen.getByRole("button", { name: "Перевернуть доску" });
+  expect(flip.matches(":disabled")).toBe(false);
+  await user.click(flip);
+  await screen.findByText(/Чёрные снизу/);
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: { board: { action: "Flip" } },
+  });
+});
+
 test("restored board has keyboard navigation and comments remain inert", async () => {
   const user = userEvent.setup();
   vi.mocked(invoke).mockImplementation((_command, args) =>

@@ -23,6 +23,8 @@ interface Props {
   statusFailed: boolean;
   reply: LibraryReply;
   pending: boolean;
+  failure: string;
+  retry: () => void;
   refreshing: string;
   act: (action: LibraryAction) => void;
 }
@@ -88,6 +90,36 @@ function QuickControls({
   );
 }
 
+function AccountStatus({
+  pending,
+  refreshing,
+  failure,
+  retry,
+  accountResult,
+}: Pick<Props, "pending" | "failure" | "retry" | "refreshing"> & {
+  accountResult: LibraryReply["account_result"];
+}) {
+  return (
+    <>
+      <p role="status">
+        {pending
+          ? refreshing
+            ? `${text.refreshing} ${refreshing}`
+            : text.loading
+          : feedback(accountResult)}
+      </p>
+      {!pending && failure && (
+        <>
+          <p role="alert">{failure}</p>
+          <button type="button" onClick={retry}>
+            {text.retry}
+          </button>
+        </>
+      )}
+    </>
+  );
+}
+
 export function Accounts(props: Props) {
   const { reply, pending, refreshing, act } = props;
   const [site, setSite] = useState<Site>("Lichess");
@@ -122,13 +154,13 @@ export function Accounts(props: Props) {
         >
           {reply.offline ? text.enableNetwork : text.stopNetwork}
         </button>
-        <p role="status">
-          {pending
-            ? refreshing
-              ? `${text.refreshing} ${refreshing}`
-              : text.loading
-            : feedback(reply.account_result)}
-        </p>
+        <AccountStatus
+          pending={pending}
+          refreshing={props.refreshing}
+          failure={props.failure}
+          retry={props.retry}
+          accountResult={reply.account_result}
+        />
         <fieldset disabled={pending}>
           <legend>{text.connect}</legend>
           <label htmlFor="site">{text.platform}</label>

@@ -53,8 +53,11 @@ const library = {
     next: null,
     board: { revision: "0", notice: "Ready" as const, view: null },
   },
-  failure: "",
-  pending: false,
+  lanes: {
+    board: { pending: false, failure: "" },
+    library: { pending: false, failure: "" },
+    accounts: { pending: false, failure: "" },
+  },
   kind: "Pgn" as const,
   report: "",
   query: {
@@ -68,6 +71,8 @@ const library = {
   backup: () => undefined,
   search: () => undefined,
   board: () => undefined,
+  refreshBoard: () => undefined,
+  retryAccount: () => undefined,
   choose: () => Promise.resolve(),
   submit: () => undefined,
   file: undefined,
@@ -106,7 +111,12 @@ export const Narrow: Story = {
   ],
 };
 export const Loading: Story = {
-  args: { library: { ...library, pending: true } },
+  args: {
+    library: {
+      ...library,
+      lanes: { ...library.lanes, library: { pending: true, failure: "" } },
+    },
+  },
 };
 export const Refreshing: Story = {
   args: {
@@ -114,7 +124,7 @@ export const Refreshing: Story = {
       ...library,
       reply: { ...library.reply, offline: false },
       refreshing: library.reply.accounts[0].username,
-      pending: true,
+      lanes: { ...library.lanes, accounts: { pending: true, failure: "" } },
     },
   },
 };
@@ -122,7 +132,13 @@ export const Failure: Story = {
   args: {
     library: {
       ...library,
-      failure: "Библиотека недоступна. Введённые данные сохранены в форме.",
+      lanes: {
+        ...library.lanes,
+        library: {
+          pending: false,
+          failure: "Библиотека недоступна. Введённые данные сохранены в форме.",
+        },
+      },
     },
   },
 };

@@ -315,10 +315,10 @@ export function useCoach(
 
 type Model = ReturnType<typeof useCoach>;
 
-function Examples({ model: m, disabled }: { model: Model; disabled: boolean }) {
+function Examples({ model: m }: { model: Model }) {
   const [phrase, setPhrase] = useState("");
   return (
-    <fieldset disabled={disabled || m.blocked}>
+    <fieldset disabled={m.blocked}>
       <legend>{t.examples}</legend>
       <form
         onSubmit={(event) => {
@@ -352,10 +352,10 @@ function Examples({ model: m, disabled }: { model: Model; disabled: boolean }) {
   );
 }
 
-function History({ model: m, disabled }: { model: Model; disabled: boolean }) {
+function History({ model: m }: { model: Model }) {
   return (
     <>
-      <fieldset disabled={disabled || m.blocked}>
+      <fieldset disabled={m.blocked}>
         <button onClick={() => void m.browse("History")}>{t.History}</button>
         <button onClick={m.fresh}>{t.fresh}</button>
         <p>{t.privacy}</p>
@@ -436,18 +436,16 @@ export function Playback({ model: m }: { model: Model }) {
 export function Coach({
   model: m,
   reply,
-  disabled,
 }: {
   model: Model;
   reply: LibraryReply;
-  disabled: boolean;
 }) {
   const accounts = reply.accounts ?? [];
   if (m.lesson) return null;
   return (
     <section aria-label={t.title} className="workspace">
       <h2>{t.title}</h2>
-      <fieldset disabled={disabled || m.blocked}>
+      <fieldset disabled={m.blocked}>
         {accounts.length > 1 && (
           <label>
             {t.scope}
@@ -490,8 +488,8 @@ export function Coach({
           </>
         )}
       </fieldset>
-      <History model={m} disabled={disabled} />
-      <Examples model={m} disabled={disabled} />
+      <History model={m} />
+      <Examples model={m} />
       <div role="log">
         {m.dialogue.map((line, i) => (
           <p key={i}>
