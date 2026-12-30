@@ -1,5 +1,40 @@
 # Quality gates
 
+## UX.2.4 · Isolated coach overlay
+
+Owning module: `pages/games`. DESIGN_SYSTEM section 5 and ADR 0043 require
+an arrow overlay, not a read-only board takeover. ARCHITECTURE keeps the
+workspace and preview cursors separate. PLUGIN_SDK requires revision-scoped
+input, verified engine line IDs and obsolete events to leave the workspace
+untouched.
+
+The main Chessground always renders the acknowledged workspace FEN and legal
+destinations. Playback traces the selected engine move with an arrow on that
+board; the controls show the verified SAN/UCI, step and separately labelled
+preview FEN. They never substitute the preview FEN for the playable position
+or pretend its moves are legal at the workspace root. The localized notice
+explains that making a move or navigating dismisses the overlay. UCI drafts
+survive opening, seeking and closing. The evaluation remains directly under
+the board and is withheld during preview, as before. No migration, IPC or
+boundary change is needed; Rust still validates every move and preview seek.
+
+Run board Vitest, `pnpm build`, board Playwright and `just check`.
+Fixtures cover successful Escape and focus return, failed close, Escape while
+a seek is pending, UCI during pending playback, illegal input, Home navigation
+and a late frame at the same board revision after dismissal. Existing fixtures
+cover late cards after cancellation and independent comparison/lesson replay.
+The 360 px Playwright case uses real Chessground clicks during a preview,
+checks Escape focus, retained UCI draft, a UCI hypothesis and its restoration
+after reload. Storybook has light, dark and narrow preview states.
+
+Manual demo: open a game, type `c2c4` without submitting and request a verified
+line. Step through its arrows; the playable board and UCI draft stay unchanged.
+Press Escape from a playback control: focus returns to the request button.
+Request again and play a legal move by mouse or UCI; the overlay closes and
+only that move reaches the workspace. The Linux smoke traces e5 while the c4
+board still says Black to move and its UCI editor remains enabled, then
+dismisses the preview and continues the lesson/restart walkthrough.
+
 ## UX.2.3 · Panel request isolation
 
 `useLibrary` keeps busy and failure state per panel lane: board, library

@@ -214,7 +214,10 @@ test("coach recovers, shows evidence and exits the verified preview with Escape"
   expect(document.querySelector(".board-surface svg line")).not.toBeNull();
   await user.click(screen.getByText("Показать следующий ход"));
   await screen.findByText(fen);
-  expect(document.querySelector(".board-surface svg line")).toBeNull();
+  expect(document.querySelector(".board-surface svg line")).not.toBeNull();
+  expect(screen.getByLabelText("Текущая FEN").textContent).toBe(rootView.fen);
+  expect(screen.getByLabelText("FEN варианта").textContent).toBe(fen);
+  expect(screen.getByLabelText(/Ход в UCI/).matches(":disabled")).toBe(false);
   await user.keyboard("{Escape}");
   await screen.findByText(rootView.fen);
   expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
@@ -223,6 +226,7 @@ test("coach recovers, shows evidence and exits the verified preview with Escape"
     },
   });
   expect(screen.queryByText("Показать следующий ход")).toBeNull();
+  expect(document.activeElement).toBe(ask);
 });
 
 test("a late coach card after cancellation cannot start playback", async () => {
@@ -253,6 +257,106 @@ test("a late coach card after cancellation cannot start playback", async () => {
   expect(screen.queryByText("Показать следующий ход")).toBeNull();
   screen.getByText(rootView.fen);
 });
+
+test.each(["move", "illegal", "history"])(
+  "preview preserves UCI drafts and rejects late playback after %s",
+  async (operation) => {
+    const user = userEvent.setup();
+    let finish: () => void = () => {
+      throw new Error("Missing seek");
+    };
+    const boardWrites: unknown[] = [];
+    vi.mocked(invoke).mockImplementation((cmd, args) => {
+      const { input } = args as {
+        input: { action?: object | string; board?: { action: object } };
+      };
+      if (cmd === "local_library") {
+        if (input.board) boardWrites.push(input.board);
+        return Promise.resolve(
+          reply(args, rootView, operation === "illegal" ? "Illegal" : "Ready"),
+        );
+      }
+      if (typeof input.action === "object" && "Seek" in input.action)
+        return new Promise((resolve) => {
+          finish = () =>
+            resolve(
+              coachReply(args, {
+                Frame: {
+                  sequence: "5",
+                  steps: 1,
+                  fen: "obsolete preview",
+                  san: "e4",
+                  uci: "e2e4",
+                },
+              }),
+            );
+        });
+      return coachReply(args, input.action === "Cancel" ? "Cancelled" : card);
+    });
+    render(<App />);
+    const uci = await screen.findByLabelText(/Ход в UCI/);
+    await user.type(uci, "c2c4");
+    await user.click(screen.getByText("Покажи проверенный вариант"));
+    expect((uci as HTMLInputElement).value).toBe("c2c4");
+    await user.click(screen.getByText("Показать следующий ход"));
+    if (operation === "history") {
+      const workspace = screen.getByRole("region", { name: "Доска партии" });
+      act(() => workspace.focus());
+      await user.keyboard("{Home}");
+    } else await user.click(screen.getByText("Сделать пробный ход"));
+    expect(boardWrites).toEqual([
+      {
+        revision: rootView.revision,
+        action: operation === "history" ? "First" : { Play: { uci: "c2c4" } },
+      },
+    ]);
+    await act(async () => {
+      finish();
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("obsolete preview")).toBeNull();
+    expect(screen.queryByText("Показать следующий ход")).toBeNull();
+    expect(screen.getByLabelText("Текущая FEN").textContent).toBe(rootView.fen);
+    expect(document.querySelectorAll("cg-board")).toHaveLength(1);
+  },
+);
+
+test.each(["lost close", "pending seek"])(
+  "Escape returns focus and discards preview on %s",
+  async (failure) => {
+    const user = userEvent.setup();
+    let finish: () => void = () => {
+      throw new Error("Missing seek");
+    };
+    vi.mocked(invoke).mockImplementation((cmd, args) => {
+      if (cmd === "local_library") return Promise.resolve(reply(args));
+      const { input } = args as { input: { action: object | string } };
+      if (typeof input.action === "object" && "Seek" in input.action) {
+        if (failure === "lost close") return Promise.reject(new Error("lost"));
+        return new Promise((resolve) => {
+          finish = () => resolve(coachReply(args, card));
+        });
+      }
+      return coachReply(args, input.action === "Cancel" ? "Cancelled" : card);
+    });
+    render(<App />);
+    const ask = await screen.findByText("Покажи проверенный вариант");
+    await user.click(ask);
+    const next = screen.getByText("Показать следующий ход");
+    if (failure === "pending seek") await user.click(next);
+    else act(() => next.focus());
+    await user.keyboard("{Escape}");
+    if (failure === "pending seek")
+      await act(async () => {
+        finish();
+        await Promise.resolve();
+      });
+    expect(document.activeElement).toBe(ask);
+    expect(screen.queryByText("Показать следующий ход")).toBeNull();
+    expect(screen.getByLabelText("Текущая FEN").textContent).toBe(rootView.fen);
+    expect(screen.getByLabelText(/Ход в UCI/).matches(":disabled")).toBe(false);
+  },
+);
 
 async function exerciseHighlights(user: ReturnType<typeof userEvent.setup>) {
   const count = vi.mocked(invoke).mock.calls.length;

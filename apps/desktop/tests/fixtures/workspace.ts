@@ -156,6 +156,7 @@ export function installWorkspaceBridge() {
           input: {
             request: string;
             session: string;
+            action?: import("../../src/shared/ipc").CoachAction;
             board: {
               revision: string;
               action: import("../../src/shared/ipc").WorkspaceAction;
@@ -163,6 +164,25 @@ export function installWorkspaceBridge() {
           };
         },
       ) {
+        if (command === "coach")
+          return Promise.resolve({
+            ...input,
+            events: [],
+            result:
+              typeof input.action === "object" && "Seek" in input.action
+                ? "Restored"
+                : {
+                    Card: {
+                      overlay: "1",
+                      run: "18",
+                      length: 2,
+                      san: "e4",
+                      uci: "e2e4",
+                      compare: null,
+                      predict: false,
+                    },
+                  },
+          });
         if (command === "stockfish")
           return Promise.resolve({
             ...input,

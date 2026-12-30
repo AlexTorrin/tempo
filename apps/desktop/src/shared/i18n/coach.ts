@@ -1,4 +1,7 @@
 const en = {
+  overlay:
+    "Line preview. The board stays at your position; moves and navigation dismiss the preview.",
+  previewFen: "Preview FEN",
   takeaway: "Lesson takeaway",
   saveTakeaway: "Save linked takeaway",
   takeawaySaved: "Takeaway saved",
@@ -86,6 +89,9 @@ const en = {
   Interrupted: "Interrupted",
 };
 const ru: typeof en = {
+  overlay:
+    "Просмотр варианта. Доска остаётся в вашей позиции; ход или навигация закрывают просмотр.",
+  previewFen: "FEN варианта",
   takeaway: "Вывод из урока",
   saveTakeaway: "Сохранить вывод с позицией",
   takeawaySaved: "Вывод сохранён",

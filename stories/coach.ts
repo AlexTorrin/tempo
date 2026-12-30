@@ -16,6 +16,7 @@ export const idleCoach = {
   fresh: () => undefined,
   ask: () => Promise.resolve(),
   seek: () => undefined,
+  dismiss: () => undefined,
   reset: () => undefined,
   select: () => undefined,
   cancel: () => undefined,

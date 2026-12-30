@@ -68,9 +68,18 @@ export function useCoach(
   const current = useRef<Job | null>(null);
   const progressTimer = useRef<number | undefined>(undefined);
   const cancelled = useRef(false);
+  const opener = useRef<HTMLElement | null>(null);
+  const returnFocus = useRef(false);
   const active = preview?.revision === revision ? preview : undefined;
+  useEffect(() => {
+    if (returnFocus.current && !active && !busy) {
+      returnFocus.current = false;
+      opener.current?.focus();
+    }
+  }, [active, busy]);
 
   function reset() {
+    returnFocus.current = false;
     window.clearInterval(progressTimer.current);
     const job = current.current;
     current.current = null;
@@ -233,8 +242,22 @@ export function useCoach(
       refresh();
   }
 
-  async function ask(action: CoachAction, label: string) {
+  function rememberOpener(action: CoachAction, trigger?: HTMLElement) {
+    if (typeof action === "object" && "Explain" in action)
+      opener.current =
+        trigger ??
+        (document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null);
+  }
+
+  async function ask(
+    action: CoachAction,
+    label: string,
+    trigger?: HTMLElement,
+  ) {
     if (current.current) return;
+    rememberOpener(action, trigger);
     const job = start();
     cancelled.current = false;
     setDialogue((old) => [...old.slice(-8), label]);
@@ -273,6 +296,7 @@ export function useCoach(
   }
   function seek(steps: number) {
     if (!active) return;
+    if (!steps) returnFocus.current = true;
     const { card, frame, request } = active;
     void ask(
       {
@@ -286,6 +310,16 @@ export function useCoach(
       },
       steps ? `${t.line} · ${steps}/${card.length}` : t.close,
     );
+  }
+  function dismiss() {
+    if (!busy) return seek(0);
+    returnFocus.current = true;
+    window.clearInterval(progressTimer.current);
+    const job = current.current;
+    current.current = null;
+    if (job) void job("Cancel").catch(() => undefined);
+    setBusy(false);
+    setPreview(undefined);
   }
   return {
     active,
@@ -305,6 +339,7 @@ export function useCoach(
     blocked: busy || reading || !!active,
     ask,
     seek,
+    dismiss,
     reset,
     select: (value: string) => {
       fresh();
@@ -406,8 +441,9 @@ function History({ model: m }: { model: Model }) {
 
 export function Playback({ model: m }: { model: Model }) {
   useEffect(() => {
+    if (!m.active) return;
     function dismiss(event: KeyboardEvent) {
-      if (event.key === "Escape" && !m.busy) m.seek(0);
+      if (event.key === "Escape") m.dismiss();
     }
     document.addEventListener("keydown", dismiss);
     return () => document.removeEventListener("keydown", dismiss);
@@ -416,11 +452,17 @@ export function Playback({ model: m }: { model: Model }) {
   const { card, frame } = m.active;
   const steps = frame?.steps ?? 0;
   return (
-    <fieldset disabled={m.busy}>
+    <fieldset disabled={m.busy} className="coach-overlay">
       <legend>
         {t.line} #{card.run} · {steps}/{card.length} · {(frame ?? card).san} (
         {(frame ?? card).uci})
       </legend>
+      <p>{t.overlay}</p>
+      {frame && (
+        <p className="position-fen" aria-label={t.previewFen}>
+          {frame.fen}
+        </p>
+      )}
       <div className="formats">
         <button disabled={steps < 2} onClick={() => m.seek(steps - 1)}>
           {t.back}
@@ -475,7 +517,7 @@ export function Coach({
         {reply.board?.view && (
           <>
             <button
-              onClick={() =>
+              onClick={(event) =>
                 void m.ask(
                   {
                     Explain: {
@@ -483,6 +525,7 @@ export function Coach({
                     },
                   },
                   t.explain,
+                  event.currentTarget,
                 )
               }
             >

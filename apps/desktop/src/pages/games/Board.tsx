@@ -118,7 +118,11 @@ function Position({
   act,
   lesson = false,
   result = null,
+  arrow,
+  overlay,
 }: {
+  arrow?: string;
+  overlay?: React.ReactNode;
   result?: EngineResult | null;
   view: WorkspaceView;
   disabled: boolean;
@@ -138,8 +142,10 @@ function Position({
         view={view}
         disabled={disabled || promotion.length > 0}
         onMove={move}
+        arrow={arrow}
       />
       {!lesson && <Evaluation result={result} />}
+      {overlay}
       {promotion.length > 0 && (
         <div role="group" aria-label={text.promotion}>
           <p>{text.promotion}</p>
@@ -327,35 +333,21 @@ function CurrentPosition({
   result: EngineResult | null;
 }) {
   const preview = coach.active;
-  if (!preview)
-    return (
-      <>
-        <p role="status">
-          {view.path.at(-1)?.san ?? text.firstPosition} ·{" "}
-          {view.path.at(-1)?.hypothesis ? text.hypothesis : text.importedLine}
-        </p>
-        <Position
-          key={view.revision}
-          result={result}
-          view={view}
-          disabled={disabled}
-          act={act}
-        />
-      </>
-    );
-  const fen = preview.frame?.fen ?? view.fen;
   return (
     <>
-      <Chessboard
-        view={{ ...view, fen, legal: [] }}
-        disabled
-        onMove={() => undefined}
-        arrow={preview.frame ? undefined : preview.card.uci}
-      />
-      <Playback model={coach} />
-      <p className="position-fen" aria-label={text.positionFen}>
-        {fen}
+      <p role="status">
+        {view.path.at(-1)?.san ?? text.firstPosition} ·{" "}
+        {view.path.at(-1)?.hypothesis ? text.hypothesis : text.importedLine}
       </p>
+      <Position
+        key={view.revision}
+        result={preview ? null : result}
+        view={view}
+        disabled={disabled}
+        act={act}
+        arrow={preview && (preview.frame ?? preview.card).uci}
+        overlay={<Playback model={coach} />}
+      />
     </>
   );
 }

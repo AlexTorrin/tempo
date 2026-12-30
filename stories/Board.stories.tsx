@@ -53,3 +53,31 @@ export const Conflict: Story = {
   },
 };
 export const Unavailable: Story = { args: { unavailable: true } };
+export const Preview: Story = {
+  args: {
+    coach: {
+      ...idleCoach,
+      active: {
+        request: 1,
+        revision: rootView.revision,
+        card: {
+          overlay: "1",
+          run: "18",
+          length: 2,
+          san: "e4",
+          uci: "e2e4",
+          compare: null,
+          predict: false,
+        },
+      },
+    },
+  },
+};
+export const PreviewDark: Story = {
+  ...Preview,
+  parameters: { dark: true },
+};
+export const PreviewNarrow: Story = {
+  ...Preview,
+  decorators: Narrow.decorators,
+};

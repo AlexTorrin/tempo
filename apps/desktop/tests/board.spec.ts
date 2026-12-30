@@ -1,6 +1,50 @@
 import { expect, test } from "@playwright/test";
 import { installWorkspaceBridge } from "./fixtures/workspace";
 
+test("coach overlay keeps mouse and UCI moves playable at 360 px", async ({
+  page,
+}) => {
+  await page.addInitScript(installWorkspaceBridge);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  await page.getByText("Открыть #1", { exact: true }).click();
+  const ask = page.getByText("Покажи проверенный вариант", { exact: true });
+  const next = page.getByText("Показать следующий ход", { exact: true });
+  const current = page.locator('.move-list [aria-current="step"]');
+  const uci = page.getByLabel(/Ход в UCI/);
+  await uci.fill("c2c4");
+  await ask.click();
+  await expect(next).toBeVisible();
+  await expect(uci).toHaveValue("c2c4");
+  await expect(page.locator("cg-board")).toHaveCount(1);
+  await expect(page.locator(".board-surface svg line")).toHaveCount(1);
+  await next.press("Escape");
+  await expect(ask).toBeFocused();
+  await expect(next).toHaveCount(0);
+  await ask.click();
+  const surface = page.locator("cg-board");
+  await surface.scrollIntoViewIfNeeded();
+  const box = await surface.boundingBox();
+  if (!box) throw new Error("Missing board");
+  await surface.click({
+    position: { x: (box.width * 4.5) / 8, y: (box.height * 6.5) / 8 },
+  });
+  await surface.click({
+    position: { x: (box.width * 4.5) / 8, y: (box.height * 4.5) / 8 },
+  });
+  await expect(current).toContainText("e4");
+  await expect(next).toHaveCount(0);
+  await page.getByRole("region", { name: "Доска партии" }).press("Home");
+  await uci.fill("c2c4");
+  await ask.click();
+  await uci.press("Enter");
+  await expect(current).toContainText("c4");
+  await expect(next).toHaveCount(0);
+  await page.reload();
+  await expect(current).toContainText("c4");
+  await expect(next).toHaveCount(0);
+});
+
 test("rail restores its split, stacks in order and keeps the opened position across modes", async ({
   page,
 }) => {
