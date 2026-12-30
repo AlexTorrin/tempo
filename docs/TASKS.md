@@ -126,6 +126,18 @@ Planned verification slices (parent acceptance remains unchanged):
 ## 06B · MVP lesson
 Deliver full PRODUCT lesson in Russian. Wait for a move, allow another sound line, explain, save takeaway and resume offline. Run the entire quality suite and record a Linux walkthrough.
 
+## UX.2 · Workspace layout from principles (follow-up)
+Implement the layout in DESIGN_SYSTEM and ADR 0043: left navigation as
+implemented, board with evaluation strip in the center, right rail split
+between the clickable move list and the coach, analysis details on request
+in the right rail, local per-panel states instead of a global pending lock,
+coach preview as a board overlay, and a default starting-position board
+with a session-local temporary line saved only on request. Import and
+accounts stay expanded under the board; all move inputs are retained.
+Preserve evidence, legality, and generated IPC boundaries. Add positive and
+failure fixtures for each changed principle. Split into verification slices
+before coding.
+
 ## 07 · Personal practice
 Generate drills from verified personal mistakes. Add defense, conversion and opening drills, play-out against engine and FSRS scheduling. Persist due dates and prevent duplicate attempts.
 
