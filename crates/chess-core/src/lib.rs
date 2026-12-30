@@ -13,6 +13,9 @@
 
 use std::{error::Error, fmt};
 
+mod geometry;
+pub use geometry::{Capture, Placement};
+
 use shakmaty::{
     CastlingMode, Chess, EnPassantMode, Move, Position, fen::Fen, san::SanPlus, uci::UciMove,
 };

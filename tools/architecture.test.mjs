@@ -13,6 +13,13 @@ const pkg = (name, ...deps) => ({
   })),
 });
 test("Cargo resolves renamed edges against the matrix", () => {
+  assert.throws(
+    () =>
+      checkGraph({
+        packages: [pkg("chess-knowledge", "engine"), pkg("engine")],
+      }),
+    /Forbidden: chess-knowledge -> engine/,
+  );
   checkGraph({ packages: [pkg("engine", "chess-core"), pkg("chess-core")] });
   assert.throws(
     () =>

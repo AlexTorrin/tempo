@@ -15,6 +15,17 @@ Follow LINUX.md once online. The pnpm install policy allows esbuild and leaves L
 
 ## Required regressions
 
+### 05A.1 board facts
+
+Run `cargo test --locked -p chess-knowledge -- --nocapture`. After
+`1.e4 e5 2.Nf3`, inspect the `board-v1` attack from f3 to e5 with
+geometric confidence and eight black pawns. In the two `Bxc3+` cases
+the white knight on e2 defends c3. With the black rook on e8, `Nxc3`
+is illegal; moving the rook to f8 permits the recapture. Also check
+castling, capture underpromotion, en passant opening the fifth rank,
+illegal input and a terminal repetition. `just arch` exercises the
+forbidden dependency on the engine.
+
 ### 04B.5 desktop coach
 
 Run `cargo test --locked -p desktop desktop_coach -- --nocapture` for a

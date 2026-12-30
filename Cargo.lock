@@ -451,6 +451,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "chess-knowledge"
+version = "0.1.0"
+dependencies = [
+ "chess-core",
+]
+
+[[package]]
 name = "cmov"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

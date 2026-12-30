@@ -98,6 +98,12 @@ Planned verification slices (parent acceptance remains unchanged):
 ## 05A · Knowledge
 Compute before/after feature sets and verified tactical witnesses from CHESS_KNOWLEDGE. Test pinned defenders and special moves. Geometric attack alone never implies material gain.
 
+Planned verification slices (parent acceptance remains unchanged):
+
+1. Replay a move from a legal path and diff versioned facts for occupancy, material counts, attacks, geometric defenders, legal captures and mobility. Exercise Nf3, pins, discovered lines, special moves and invalid or terminal roots.
+2. Extend the same keys with files, pawn structure, weak squares, cover, center and space. Label strategic interpretations and test mirrored positions.
+3. Extract candidate motifs and verify searched reply lines through analysis. Compare played and engine alternatives, rank changes and withhold unsupported gains, including an apparent fork refuted by check.
+
 ## 05B · Position Diff
 Render localized comparison cards with evidence highlights and optional second board. Explain played vs best continuation. Unsupported statements trigger fallback. Restore main cursor.
 
