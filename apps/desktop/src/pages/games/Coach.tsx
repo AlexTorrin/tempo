@@ -8,6 +8,8 @@ import {
 } from "../../shared/ipc";
 
 type Result = CoachReply["result"];
+type Guide = Extract<CoachAction, { Guide: unknown }>["Guide"];
+type Lesson = Extract<Result, { Lesson: unknown }>["Lesson"];
 type Events = CoachReply["events"];
 type Card = Extract<Result, { Card: unknown }>["Card"];
 type Frame = Extract<Result, { Frame: unknown }>["Frame"];
@@ -26,6 +28,7 @@ function description(stage: Events[number]["stage"]) {
 
 function answer(result: Result) {
   if (typeof result === "string") return t[result];
+  if ("Lesson" in result) return t.question;
   if ("Opened" in result) {
     const date = new Date(Number(result.Opened.utc) * 1000);
     return `${result.Opened.white ? t.white : t.black} · ${date.toLocaleString(document.documentElement.lang || "ru")}`;
@@ -48,6 +51,11 @@ export function useCoach(
   const [events, setEvents] = useState<Events>([]);
   const [dialogue, setDialogue] = useState<string[]>([]);
   const [preview, setPreview] = useState<Preview>();
+  const [exercise, setExercise] = useState<{
+    lesson: Lesson;
+    revision: string;
+  }>();
+  const lesson = exercise?.revision === revision ? exercise.lesson : undefined;
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
   const [saved, setSaved] = useState<Saved>();
@@ -66,6 +74,7 @@ export function useCoach(
     setBranches(undefined);
     setWarning("");
     setPreview(undefined);
+    setExercise(undefined);
     setDialogue([]);
     setEvents([]);
   }
@@ -100,6 +109,40 @@ export function useCoach(
     setSaved(history);
     setDialogue([]);
     refresh();
+  }
+
+  function showLesson(action: Guide, { result, archive }: CoachReply) {
+    if (archive && archive !== "Unsaved" && "Saved" in archive)
+      accept(archive.Saved);
+    if (typeof result === "object" && "Lesson" in result) {
+      if ("Update" in action && result.Lesson.wait !== action.Update.wait)
+        throw new Error("Unmatched lesson");
+      setExercise({ lesson: result.Lesson, revision });
+    } else if (result === "Restored" || result === "Stale") {
+      setExercise(undefined);
+      setWarning(result === "Stale" ? t.Stale : "");
+      refresh();
+    } else setWarning(answer(result));
+  }
+
+  async function guide(action: Guide) {
+    if (current.current) return;
+    const job = start();
+    setReading(true);
+    try {
+      const reply = await job({ Guide: action });
+      if (current.current === job) showLesson(action, reply);
+    } catch {
+      if (current.current === job) {
+        setWarning(t.Failed);
+        refresh();
+      }
+    } finally {
+      if (current.current === job) {
+        current.current = null;
+        setReading(false);
+      }
+    }
   }
 
   async function browse(action: CoachAction) {
@@ -207,6 +250,8 @@ export function useCoach(
   }
   return {
     active,
+    guide,
+    lesson,
     account,
     events,
     dialogue,
@@ -325,6 +370,7 @@ export function Coach({
   disabled: boolean;
 }) {
   const accounts = reply.accounts ?? [];
+  if (m.lesson) return null;
   return (
     <section aria-label={t.title} className="workspace">
       <h2>{t.title}</h2>

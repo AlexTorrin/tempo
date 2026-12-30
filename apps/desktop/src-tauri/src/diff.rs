@@ -187,10 +187,16 @@ fn describe(key: Key) -> (Feature, String) {
 
 impl From<Change> for Observation {
     fn from(change: Change) -> Self {
-        let id = change.id;
+        Self::from(&change)
+    }
+}
+
+impl From<&Change> for Observation {
+    fn from(change: &Change) -> Self {
+        let id = &change.id;
         let white = id.key.affected_side() == Side::White;
         let squares = squares(&id.key);
-        let (feature, notation) = describe(id.key);
+        let (feature, notation) = describe(id.key.clone());
         let basis = match change.confidence {
             Confidence::Geometric => Basis::Geometric,
             Confidence::Legal => Basis::Legal,

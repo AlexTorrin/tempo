@@ -1,4 +1,24 @@
 const en = {
+  why: "Why did the position change?",
+  guideEngine:
+    "For guided review, select the same Stockfish build used for this review.",
+  expectation: "Loss of engine expectation for the side to move compared with",
+  reply: "Stockfish replies",
+  observe: "Look at the changes after the first move.",
+  question: "What would you play here? Predict the reply.",
+  attempt: "Check my move",
+  reveal: "Show hint",
+  origin: "Move from",
+  exit: "Return to game",
+  trial: "Your move",
+  sound:
+    "Accepted. The move loses at most 5 percentage points of engine expectation.",
+  rethink:
+    "The move loses more than 5 percentage points of engine expectation.",
+  unknown: "The evidence is insufficient to assess your move.",
+  compareReplies:
+    "Compare the opponent’s replies. Which squares changed hands?",
+  Illegal: "Illegal move. Try another move.",
   title: "Coach",
   History: "Saved conversations",
   outdated: "Position or library changed. Reload saved conversations.",
@@ -54,6 +74,22 @@ const en = {
   Interrupted: "Interrupted",
 };
 const ru: typeof en = {
+  why: "Почему изменилась позиция?",
+  guideEngine: "Для урока выберите ту же сборку Stockfish, что и при разборе.",
+  expectation: "Потеря ожидания для ходящей стороны по сравнению с",
+  reply: "Ответ Stockfish",
+  observe: "Посмотрите, что изменилось после первого хода.",
+  question: "Как бы вы сыграли здесь? Предскажите ответ соперника.",
+  attempt: "Проверить мой ход",
+  reveal: "Показать подсказку",
+  origin: "Сделайте ход с поля",
+  exit: "Вернуться к партии",
+  trial: "Ваш ход",
+  sound: "Ход принят. Потеря по ожиданию движка — не более 5 п. п.",
+  rethink: "Ход теряет больше 5 п. п. по ожиданию движка.",
+  unknown: "Данных для оценки вашего хода недостаточно.",
+  compareReplies: "Сравните ответы соперника. Как изменился контроль полей?",
+  Illegal: "Недопустимый ход. Попробуйте другой.",
   title: "Тренер",
   History: "Сохранённые диалоги",
   outdated: "Позиция или библиотека изменилась. Обновите список диалогов.",

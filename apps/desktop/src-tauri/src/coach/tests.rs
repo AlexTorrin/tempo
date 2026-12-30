@@ -128,3 +128,108 @@ fn desktop_coach_cancel_is_scoped() {
     host.control(&input(3, 1, json!("Cancel")), &mut events);
     assert!(token.is_cancelled());
 }
+
+#[tokio::test]
+async fn desktop_coach_lesson_checks_wait_before_revealing_or_submitting() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Library::open(dir.path()).await.unwrap();
+    let game = OnlineGame::prepare(
+        Platform::Lichess,
+        "Bob",
+        "example",
+        "[White \"Alice\"]\n[Black \"Bob\"]\n\n1.e4 {secret} 1-0",
+    )
+    .unwrap();
+    db.save_online(&game).await.unwrap();
+    db.workspace(Some((
+        0,
+        game_library::BoardAction::Open {
+            game: 1,
+            record: None,
+        },
+    )))
+    .await
+    .unwrap();
+    let path = dir.path().join("stockfish");
+    fs::write(
+        &path,
+        r#"#!/bin/sh
+while read -r line; do
+ case "$line" in
+ uci) echo 'id name Stockfish integration'
+ echo 'option name Hash type spin default 16 min 1 max 512'
+ echo 'option name Threads type spin default 1 min 1 max 16'
+ echo 'option name MultiPV type spin default 1 min 1 max 3'
+ echo uciok ;;
+ isready) echo readyok ;;
+ position*e2e4) move=e7e5 ;;
+ position*) move=e2e4 ;;
+ 'go nodes 20000') echo "info depth 3 multipv 1 score cp 10 nodes 99 pv $move"
+ echo "bestmove $move" ;;
+ quit) exit 0 ;;
+ esac
+done
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+    let service = Service::default();
+    let select = serde_json::from_value(json!({"session":"main","request":"choose","revision":"1","action":{"Select":{"english":false}}})).unwrap();
+    assert!(matches!(
+        service.execute(&db, &select, async { Ok(path) }).await,
+        Ok(crate::analysis::EngineResult::Selected)
+    ));
+    {
+        let selected = service.selected.lock().await;
+        db.review_pass(
+            1,
+            &selected.as_ref().unwrap().queue,
+            analysis::Pass::Quick,
+            Default::default(),
+            20_000,
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    }
+    let ply = &db.review_report(1).await.unwrap().plies[0];
+    let mut start = input(
+        1,
+        1,
+        json!({"Guide":{"Start":{"record":"1","node":format!("s:{}",ply.after),"checkpoint":ply.checkpoint.unwrap().to_string()}}}),
+    );
+    start.library = db.summary().await.unwrap().revision.to_string();
+    let wire = serde_json::to_value(service.turn(&db, start).await.unwrap()).unwrap();
+    let question = &wire["result"]["Lesson"];
+    assert_eq!(question["stage"], 0);
+    assert!(question["hint"].is_null() && question["feedback"].is_null());
+    assert!(!wire.to_string().contains("secret"));
+    let update = |n, wait: &str, stage, step: Value| {
+        let mut i = input(
+            n,
+            1,
+            json!({"Guide":{"Update":{"wait":wait,"stage":stage,"step":step}}}),
+        );
+        i.branch = Some("1".into());
+        service.turn(&db, i)
+    };
+    assert!(matches!(
+        update(2, "9", 0, json!("Hint")).await.unwrap().result,
+        CoachOutcome::Stale
+    ));
+    let hint = update(3, "1", 0, json!("Hint")).await.unwrap();
+    assert_eq!(
+        serde_json::to_value(hint).unwrap()["result"]["Lesson"]["hint"],
+        "e2"
+    );
+    let play = json!({"Try":"e2e4"});
+    assert!(matches!(
+        update(4, "1", 0, play.clone()).await.unwrap().result,
+        CoachOutcome::Stale
+    ));
+    let answer = serde_json::to_value(update(5, "1", 1, play).await.unwrap()).unwrap();
+    let comparison = &answer["result"]["Lesson"]["feedback"];
+    assert_eq!(comparison["trial"]["frames"][0][0], "e4");
+    assert!(comparison["accepted"].is_null());
+    assert_eq!(db.workspace(None).await.unwrap().revision, 1);
+}

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { PositionDiff } from "./PositionDiff";
-import { text } from "../../shared/i18n";
+import { coach, text } from "../../shared/i18n";
 import type { MoveReport } from "../../shared/ipc";
 
 type Row = MoveReport["plies"][number];
 type Verified = Exclude<Row["decision"], string>["Verified"];
 interface Props {
+  guide: (node: string, checkpoint: string) => void;
   revision: string;
   locked: boolean;
   report: MoveReport;
@@ -94,7 +95,14 @@ function Chart({ report, jump }: Pick<Props, "report" | "jump">) {
   );
 }
 
-export function Review({ report, jump, refresh, revision, locked }: Props) {
+export function Review({
+  report,
+  jump,
+  refresh,
+  revision,
+  locked,
+  guide,
+}: Props) {
   const [selected, select] = useState<{
     report: MoveReport;
     node: string;
@@ -123,6 +131,7 @@ export function Review({ report, jump, refresh, revision, locked }: Props) {
       <p>
         {report.classifier} · {text.thresholds}
       </p>
+      {!refresh && <p>{coach.guideEngine}</p>}
       {critical.length > 0 && (
         <>
           <h3>{text.critical}</h3>
@@ -138,6 +147,17 @@ export function Review({ report, jump, refresh, revision, locked }: Props) {
               {text.afterMove} {label(row, i)}
             </button>
             <Decision decision={row.decision} />
+            {row.checkpoint && (
+              <button
+                type="button"
+                disabled={!refresh}
+                onClick={() =>
+                  row.checkpoint && guide(row.node, row.checkpoint)
+                }
+              >
+                {coach.why} · {i + 1}
+              </button>
+            )}
             {row.checkpoint && (
               <button
                 type="button"

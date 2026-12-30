@@ -390,6 +390,106 @@ test("comparison retries, withholds unsupported gains and ignores obsolete selec
   expect(screen.queryByText("d4 d5")).toBeNull();
 });
 
+test("guided review hides answers, rejects a foreign wait and isolates keyboard play", async () => {
+  const user = userEvent.setup();
+  const row = {
+    node: "s:2",
+    before: "s:1",
+    white: true,
+    uci: "e2e4",
+    checkpoint: "8",
+    decision: "Uncertain",
+  };
+  const report = {
+    Report: {
+      classifier: "tempo-wdl-v1",
+      white: [0, 1],
+      black: [0, 0],
+      plies: [row],
+    },
+  };
+  const question = {
+    fen: rootView.fen,
+    white: true,
+    legal: rootView.legal,
+    wait: "7",
+    stage: 0,
+    hint: null,
+    feedback: null,
+  };
+  const line = {
+    frames: [
+      ["e4", "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"],
+    ],
+    run: "43",
+    pv: 1,
+    facts: [],
+  };
+  const feedback = {
+    trial: line,
+    source: line,
+    best: line,
+    source_loss: null,
+    trial_loss: null,
+    accepted: null,
+  };
+  const answers = [
+    {
+      result: { Lesson: question },
+      archive: {
+        Saved: {
+          branch: { id: "4", count: "1" },
+          turns: [{ id: "1", player: "why", coach: "secret" }],
+        },
+      },
+    },
+    { result: { Lesson: { ...question, wait: "9", hint: "secret" } } },
+    { result: { Lesson: { ...question, feedback } } },
+    { result: "Restored" },
+  ];
+  const actions: object[] = [];
+  vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+    const { input } = args as { input: object };
+    if (cmd === "local_library") {
+      expect(input).toMatchObject({ board: null });
+      return reply(args);
+    }
+    if (cmd === "stockfish")
+      return engineReply(
+        args,
+        "action" in input && input.action === "Report" ? report : "Selected",
+      );
+    actions.push(input);
+    return { ...input, ...answers.shift() };
+  });
+  render(<App />);
+  await user.click(await screen.findByText("Загрузить сохранённый разбор"));
+  const ask = await screen.findByText("Почему изменилась позиция? · 1");
+  expect(ask.hasAttribute("disabled")).toBe(true);
+  await user.click(screen.getByText("Выбрать Stockfish"));
+  await user.click(ask);
+  await screen.findByText(/Как бы вы сыграли/);
+  expect(screen.queryByText("Спорная оценка")).toBeNull();
+  expect(screen.queryByText(rootView.comments)).toBeNull();
+  await user.click(screen.getByText("Показать подсказку"));
+  await screen.findByRole("alert");
+  expect(screen.queryByText(/secret/)).toBeNull();
+  await user.type(screen.getByLabelText(/Ход в UCI/), "e2e4{Enter}");
+  await screen.findByText(/Данных для оценки/);
+  expect(actions.at(-1)).toMatchObject({
+    branch: "4",
+    action: {
+      Guide: { Update: { wait: "7", stage: 0, step: { Try: "e2e4" } } },
+    },
+  });
+  await user.click(screen.getByText("Показать следующий ход"));
+  screen.getByText(line.frames[0][1]);
+  await user.keyboard("{Escape}");
+  await screen.findByText(rootView.comments);
+  screen.getByText(rootView.fen);
+  expect(actions).toHaveLength(4);
+});
+
 test("partial review withholds scores, retries refresh and ignores a late report", async () => {
   const user = userEvent.setup();
   const report = {

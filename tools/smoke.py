@@ -224,12 +224,15 @@ while read -r line; do
             *'searchmoves d2d4') move=d2d4 ;;
             *'moves c2c4 '*) move=e7e5 ;;
             *'moves e2e4 e7e5 '*) move=g1f3 ;;
+            *'moves e2e4 e7e6 '*) move=d2d4 ;;
+            *'moves e2e4 '*'searchmoves e7e6') move=e7e6; wdl='150 600 250' ;;
             *'moves e2e4 '*'searchmoves e7e5') move=e7e5; wdl='0 400 600' ;;
             *'moves e2e4 '*) move=c7c5 ;;
             *) move=e2e4 ;;
         esac
         reply=''
         test "$move" = c7c5 && reply=' g1f3'
+        test "$move" = e7e6 && reply=' d2d4'
         echo "info depth 3 multipv 1 score cp -10 wdl $wdl nodes 99 pv $move$reply"
         echo "bestmove $move" ;;
     quit) exit 0 ;;
@@ -300,6 +303,26 @@ done
     wait_for(app, named("Исходная позиция восстановлена"))
     wait_for(app, named("2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1"))
     print("Native coach: previewed e5 and restored the c4 hypothesis")
+    click(app, "Почему изменилась позиция? · 2")
+    wait_for(app, named("Как бы вы сыграли здесь?"))
+    wait_for(app, named("4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"))
+    click(app, "Показать подсказку")
+    wait_for(app, named("Сделайте ход с поля: c7"))
+    submit(app, "e7e4", "Недопустимый ход", "Ход в UCI (e2e4, e7e8n)", "Проверить мой ход")
+    submit(app, "e7e6", "Ход принят", "Ход в UCI (e2e4, e7e8n)", "Проверить мой ход")
+    wait_for(app, named("Ваш ход: e6 d4"))
+    click(app, "Показать следующий ход")
+    click(app, "Показать следующий ход")
+    wait_for(app, named("Ваш ход · 2/2 · d4"))
+    click(app, "Сыграно: e5")
+    wait_for(app, named("Нет проверенного ответа"))
+    click(app, "Выбор движка: c5 Nf3")
+    click(app, "Показать следующий ход")
+    click(app, "Показать следующий ход")
+    wait_for(app, named("Выбор движка · 2/2 · Nf3"))
+    click(app, "Вернуться к партии")
+    wait_for(app, named("2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1"))
+    print("Native lesson: c7 hint, illegal retry, accepted e6 d4, replayed c5 Nf3, restored c4")
     executable.write_text("changed")
     click(app, "Анализировать позицию")
     wait_for(app, named("снова выберите Stockfish"))

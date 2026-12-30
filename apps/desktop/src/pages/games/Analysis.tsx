@@ -64,15 +64,19 @@ function cancel(revision: string, target: string) {
 }
 
 interface Props {
+  guide: (node: string, checkpoint: string) => void;
+  guided: boolean;
   jump: (node: string) => void;
   revision: string;
   disabled: boolean;
 }
-export function Analysis({ revision, disabled, jump }: Props) {
+export function Analysis({ revision, disabled, jump, guide, guided }: Props) {
   const [selection, setSelection] = useState("");
   return (
     <Panel
       key={revision}
+      guide={guide}
+      guided={guided}
       jump={jump}
       revision={revision}
       disabled={disabled}
@@ -83,6 +87,8 @@ export function Analysis({ revision, disabled, jump }: Props) {
 }
 
 function Panel({
+  guide,
+  guided,
   jump,
   revision,
   disabled,
@@ -150,6 +156,7 @@ function Panel({
     else setResult(reply);
     setPending(null);
   }
+  if (guided) return null;
   return (
     <form
       ref={form}
@@ -215,6 +222,7 @@ function Panel({
         </div>
         {report && (
           <Review
+            guide={guide}
             revision={revision}
             locked={locked}
             report={report}

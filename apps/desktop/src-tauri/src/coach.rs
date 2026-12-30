@@ -10,6 +10,7 @@ use std::num::NonZeroU64;
 use tokio::sync::Mutex;
 use ts_rs::TS;
 mod history;
+pub(super) mod lesson;
 pub(super) use history::Archive;
 #[cfg(test)]
 pub use history::{BranchInfo, Message};
@@ -33,6 +34,7 @@ pub struct CoachInput {
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub enum CoachAction {
+    Guide(lesson::Guide),
     History,
     Resume(String),
     Fork(String),
@@ -105,6 +107,8 @@ impl From<Activity> for Event {
 
 #[derive(Serialize, TS)]
 pub enum CoachOutcome {
+    Lesson(Box<lesson::Question>),
+    Illegal,
     History,
     Busy,
     Stale,
@@ -202,6 +206,7 @@ struct Dialogue {
     session: Session,
     card: Option<u32>,
     last: u32,
+    wait: Option<lesson::Handle>,
 }
 
 impl Dialogue {
@@ -232,6 +237,7 @@ impl Dialogue {
             session: Session::new(key, account, registry),
             card: None,
             last: 0,
+            wait: None,
         })
     }
 
@@ -338,6 +344,22 @@ impl Service {
         }
         let dialogue = state.as_mut().ok_or(())?;
         dialogue.last = input.request;
+        if let CoachAction::Guide(action) = &input.action {
+            let queue = selected
+                .as_ref()
+                .filter(|s| s.session == input.session)
+                .map(|s| &s.queue);
+            let stop = self.accounts.shutdown.child_token();
+            *self.coach.active.lock().unwrap() = Some(Active {
+                session: input.session.clone(),
+                request: input.request,
+                stop: stop.clone(),
+                events: vec![],
+            });
+            let result = action.run(db, input, dialogue, archive, queue, &stop).await;
+            self.coach.active.lock().unwrap().take();
+            return Ok(result.unwrap_or_else(lesson::failure));
+        }
         if matches!(
             input.action,
             CoachAction::History | CoachAction::Resume(_) | CoachAction::Fork(_)

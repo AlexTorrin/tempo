@@ -1,5 +1,19 @@
 # Quality gates
 
+## 06B.3 · Guided review on Linux
+
+Run `cargo test --locked -p desktop desktop_coach` and
+`pnpm exec vitest run apps/desktop/tests/board.test.tsx`. Check the missing
+WDL verdict, hidden answers, foreign wait, obsolete hint stage, keyboard
+input and Escape after the last playback button loses focus.
+
+The native smoke uses a scripted UCI executable. With the c4 hypothesis
+open, review 1.e4 e5 and ask why the position changed on ply 2. Expect Black
+to move after e4. Reveal c7, reject e7e4, then try e7e6 (500 bp). Step through
+e6 d4, select the played e5 without a reply, then replay c5 Nf3. Return to
+the game and check the c4 FEN and orientation. These values exercise the
+protocol and do not assess the chess quality of the fixture moves.
+
 ## 06B.2 · Durable lesson waits
 
 Run `cargo test --locked -p adapters --test review lesson -- --nocapture`.
