@@ -199,13 +199,14 @@ function Guided({
   question: NonNullable<Model["coach"]["lesson"]>;
 }) {
   const [black, flip] = useState(view.black);
+  const [takeaway, setTakeaway] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     heading.current?.focus();
     heading.current?.scrollIntoView?.({ block: "start" });
   }, []);
   const { wait, stage, hint, feedback } = question;
-  function update(step: "Hint" | "Exit" | { Try: string }) {
+  function update(step: "Hint" | "Exit" | { Try: string } | { Save: string }) {
     void coach.guide({ Update: { wait, stage, step } });
   }
   useEffect(() => {
@@ -230,7 +231,28 @@ function Guided({
       {coach.warning && <p role="alert">{coach.warning}</p>}
       {coach.reading && <p role="status">{t.Progress}</p>}
       {feedback ? (
-        <Replay feedback={feedback} black={black} root={question.fen} />
+        <>
+          <Replay feedback={feedback} black={black} root={question.fen} />
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              update({ Save: takeaway });
+            }}
+          >
+            <label>
+              {t.takeaway}
+              <textarea
+                value={takeaway}
+                maxLength={4096}
+                onChange={(e) => setTakeaway(e.target.value)}
+              />
+            </label>
+            <p>{t.playerNote}</p>
+            <button disabled={coach.reading || !takeaway.trim()}>
+              {t.saveTakeaway}
+            </button>
+          </form>
+        </>
       ) : (
         <>
           <p>{t.question}</p>

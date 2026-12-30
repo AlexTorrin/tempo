@@ -356,6 +356,11 @@ async fn lesson_wait_survives_restart_duplicate_and_offline_restore() {
         assert!(wait.submit(7, bad, &queue, &token).await.is_err());
     }
     assert!(wait.feedback().await.unwrap().is_none());
+    assert!(matches!(
+        wait.save_takeaway(db.summary().await.unwrap().revision, "Check replies")
+            .await,
+        Err(Error::Busy)
+    ));
     let before = db.summary().await.unwrap().revision;
     let submit = || wait.submit(7, "e7e6", &queue, &token);
     let (a, b) = tokio::join!(submit(), submit());
@@ -369,6 +374,30 @@ async fn lesson_wait_survives_restart_duplicate_and_offline_restore() {
     assert!(wait.submit(8, "e7e6", &queue, &token).await.is_err());
     assert!(wait.reveal().await.is_err());
     assert_eq!(db.summary().await.unwrap().revision, before + 1);
+    let revision = db.summary().await.unwrap().revision;
+    assert!(matches!(
+        wait.save_takeaway(revision - 1, "Check replies").await,
+        Err(Error::Busy)
+    ));
+    assert!(wait.save_takeaway(revision, "").await.is_err());
+    let save = || wait.save_takeaway(revision, "Check replies");
+    let (a, b) = tokio::join!(save(), save());
+    let note = a.unwrap();
+    assert_eq!(note, b.unwrap());
+    assert_eq!(db.summary().await.unwrap().revision, revision + 1);
+    use memory::{MemoryStore, Scope};
+    let notes = db
+        .recall(Scope::Teaching, None, Some("Check replies"))
+        .await
+        .unwrap();
+    assert_eq!(notes.entries.len(), 1);
+    let source = notes.entries[0].note.source.unwrap();
+    assert_eq!(source.record, 1);
+    assert_eq!(
+        source.node,
+        db.review_report(1).await.unwrap().plies[1].before
+    );
+    assert_eq!(notes.entries[0].note.origin, memory::Origin::Player);
     let backup = db.backup().await.unwrap();
     wait.exit().await.unwrap();
     assert!(
@@ -385,6 +414,14 @@ async fn lesson_wait_survives_restart_duplicate_and_offline_restore() {
     assert_eq!(restored.id(), id);
     assert_eq!(restored.hint(), LessonHint::Move("e7e5"));
     let result = restored.feedback().await.unwrap().unwrap();
+    assert_eq!(
+        db.recall(Scope::Teaching, None, Some("Check replies"))
+            .await
+            .unwrap()
+            .entries
+            .len(),
+        1
+    );
     assert_eq!(result.source.played.board.played.san, "c5");
     assert!(result.source.played.witness.is_none());
     assert_eq!(
@@ -392,12 +429,59 @@ async fn lesson_wait_survives_restart_duplicate_and_offline_restore() {
         Some(true)
     );
     assert_eq!(result.attempt.played.witness.unwrap().line[1].san, "d4");
+    let revisions = db.sessions().await.unwrap().revisions;
+    assert!(
+        !db.open_example(
+            memory::dialogue::Revisions {
+                library: revisions.library - 1,
+                ..revisions
+            },
+            note
+        )
+        .await
+        .unwrap()
+    );
+    assert!(db.open_example(revisions, note + 99).await.is_err());
+    assert_eq!(db.workspace(None).await.unwrap().revision, board.revision);
+    assert!(db.open_example(revisions, note).await.unwrap());
+    let example = db.workspace(None).await.unwrap().view.unwrap();
+    assert_eq!(example.node, NodeRef::Source(source.node));
+    assert_eq!(example.position.fen, restored.position().fen());
+    assert!(matches!(
+        restored.save_takeaway(revisions.library, "late").await,
+        Err(Error::Busy)
+    ));
+    let session = db
+        .dialogue(db.sessions().await.unwrap().revisions, Action::Resume(1))
+        .await
+        .unwrap()
+        .unwrap();
+    let restored = db
+        .resume_wait(1, session.board.revision)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(restored.feedback().await.unwrap().is_some());
     restored.exit().await.unwrap();
     let current = db.workspace(None).await.unwrap().view.unwrap();
-    assert_eq!(current.revision, board.revision);
+    assert_eq!(current.revision, session.board.revision);
     assert_eq!(
         (current.node, current.black, current.position.fen),
         (original.node, original.black, original.position.fen)
+    );
+    sqlx::query("UPDATE nodes SET san='e5' WHERE id=?")
+        .bind(source.node)
+        .execute(&mut connection(dir.path()).await)
+        .await
+        .unwrap();
+    assert!(
+        db.open_example(db.sessions().await.unwrap().revisions, note)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        db.workspace(None).await.unwrap().revision,
+        session.board.revision
     );
     println!("Restored wait {id}: e7 then e7e5, one e6 d4 answer, original c4");
 }

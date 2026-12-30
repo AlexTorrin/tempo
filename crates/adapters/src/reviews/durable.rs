@@ -107,6 +107,64 @@ impl Wait<'_> {
         self.id
     }
 
+    pub fn board_revision(&self) -> i64 {
+        self.lesson.revision
+    }
+
+    /// Player-authored teaching note, not an engine conclusion. Exact retries
+    /// at the same supporting position reuse the existing note.
+    pub async fn save_takeaway(&self, revision: i64, text: &str) -> Result<i64, Error> {
+        use memory::{Note, Origin, Scope, Source};
+        if !memory::valid_text(text, 4096) {
+            return Err(Error::Candidates);
+        }
+        let mut tx = self.writer().await?;
+        self.saved(&mut tx, None).await?.ok_or(Error::Busy)?;
+        let node = self.lesson.node as i64;
+        let existing: Option<i64> = query_scalar(
+            "SELECT id FROM memories WHERE scope=3 AND kind='player' AND node=? AND body=? ORDER BY id LIMIT 1",
+        )
+        .bind(node).bind(text).fetch_optional(&mut *tx).await.map_err(storage)?;
+        if let Some(id) = existing {
+            return Ok(id);
+        }
+        if crate::store::summary(&mut tx)
+            .await
+            .map_err(storage)?
+            .revision
+            != revision
+        {
+            return Err(Error::Busy);
+        }
+        let game = query_scalar("SELECT game_id FROM records WHERE id=?")
+            .bind(self.lesson.record)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(storage)?;
+        let id = crate::memories::insert(
+            &mut tx,
+            Note {
+                scope: Scope::Teaching,
+                source: Some(Source {
+                    game,
+                    record: self.lesson.record,
+                    node,
+                }),
+                text: text.into(),
+                origin: Origin::Player,
+            },
+        )
+        .await
+        .map_err(storage)?;
+        query("INSERT INTO memory_search(rowid,body) SELECT id,body FROM memories WHERE id=?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(storage)?;
+        commit(tx, &CancellationToken::new()).await?;
+        Ok(id)
+    }
+
     pub fn position(&self) -> &PositionSnapshot {
         self.lesson.position()
     }

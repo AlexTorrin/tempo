@@ -409,6 +409,7 @@ test("guided review hides answers, rejects a foreign wait and isolates keyboard 
     },
   };
   const question = {
+    revision: "1",
     fen: rootView.fen,
     white: true,
     legal: rootView.legal,
@@ -445,6 +446,8 @@ test("guided review hides answers, rejects a foreign wait and isolates keyboard 
     },
     { result: { Lesson: { ...question, wait: "9", hint: "secret" } } },
     { result: { Lesson: { ...question, feedback } } },
+    { result: "Failed" },
+    { result: { Takeaway: "12" } },
     { result: "Restored" },
   ];
   const actions: object[] = [];
@@ -484,10 +487,58 @@ test("guided review hides answers, rejects a foreign wait and isolates keyboard 
   });
   await user.click(screen.getByText("Показать следующий ход"));
   screen.getByText(line.frames[0][1]);
+  await user.type(screen.getByLabelText("Вывод из урока"), "Check replies");
+  await user.click(screen.getByText("Сохранить вывод с позицией"));
+  await screen.findByText(/Запрос не выполнен/);
+  expect(
+    screen.getByLabelText<HTMLTextAreaElement>("Вывод из урока").value,
+  ).toBe("Check replies");
+  await user.click(screen.getByText("Сохранить вывод с позицией"));
+  await screen.findByText("Вывод сохранён #12");
+  expect(actions.at(-1)).toMatchObject({
+    action: {
+      Guide: { Update: { wait: "7", step: { Save: "Check replies" } } },
+    },
+  });
   await user.keyboard("{Escape}");
   await screen.findByText(rootView.comments);
   screen.getByText(rootView.fen);
-  expect(actions).toHaveLength(4);
+  expect(actions).toHaveLength(6);
+});
+
+test("previous examples render inert notes, handle stale links and open by note ID", async () => {
+  const user = userEvent.setup();
+  const note = {
+    id: "12",
+    text: "<script>Check replies</script>",
+    origin: "Player",
+    source: { game: "1", record: "1", node: "s:2" },
+  };
+  const results = [{ Examples: [] }, { Examples: [note] }, "Stale", "Restored"];
+  const actions: object[] = [];
+  vi.mocked(invoke).mockImplementation((cmd, args) => {
+    if (cmd === "local_library") return Promise.resolve(reply(args));
+    const { input } = args as { input: object };
+    actions.push(input);
+    return Promise.resolve({ ...input, result: results.shift() });
+  });
+  render(<App />);
+  await user.click(await screen.findByText("Найти предыдущие примеры"));
+  await screen.findByText(/Выводов с такой фразой/);
+  await user.type(
+    screen.getByLabelText("Точная фраза в ваших выводах"),
+    "Check replies",
+  );
+  await user.click(screen.getByText("Найти предыдущие примеры"));
+  await screen.findByText(note.text);
+  expect(document.querySelector("script")).toBeNull();
+  const open = screen.getByText("Открыть исходную позицию #12 · s:2");
+  await user.click(open);
+  await screen.findByText(/Позиция или библиотека изменилась/);
+  screen.getByText(rootView.fen);
+  await user.click(open);
+  expect(actions.at(-1)).toMatchObject({ action: { Example: "12" } });
+  expect(actions[1]).toMatchObject({ action: { Examples: "Check replies" } });
 });
 
 test("partial review withholds scores, retries refresh and ignores a late report", async () => {

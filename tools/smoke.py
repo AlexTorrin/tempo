@@ -121,6 +121,11 @@ def dialogue_after_restart(app):
     wait_for(app, named("Ход белых"))
     click(app, "Сохранённые диалоги")
     click(app, "Продолжить ветку #1")
+    wait_for(app, named("Ваш ход: e6 d4"))
+    wait_for(app, named("Ход принят"))
+    click(app, "Показать следующий ход")
+    wait_for(app, named("Ваш ход · 1/2 · e6"))
+    click(app, "Вернуться к партии")
     wait_for(app, named("Только проверенный вариант"))
     wait_for(app, named("2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1"))
     wait_for(app, named("Чёрные снизу"))
@@ -129,6 +134,14 @@ def dialogue_after_restart(app):
     click(app, "Сохранённые диалоги")
     click(app, "Продолжить ветку #1")
     wait_for(app, named("Текущая ветка #1"))
+    submit(app, "missing weakness", "Выводов с такой фразой", "Точная фраза в ваших выводах", "Найти предыдущие примеры")
+    submit(app, "Check replies", "Check replies", "Точная фраза в ваших выводах", "Найти предыдущие примеры")
+    click(app, "Открыть исходную позицию #1 · s:2")
+    wait_for(app, named("4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"))
+    click(app, "Сохранённые диалоги")
+    click(app, "Продолжить ветку #1")
+    wait_for(app, named("2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1"))
+    print("Native lesson release: offline resume without engine, e6 replay, exact-phrase examples at e4, restored c4 branch")
     print("Native dialogue: offline restart, restored c4 from another game, forked and resumed")
 
 
@@ -137,11 +150,11 @@ def seed_dependencies(database):
     with sqlite3.connect(database) as db:
         db.executescript("""
             INSERT INTO memories(id,scope,node,body,kind,sample,exceptions,confidence)
-              VALUES(1,2,(SELECT min(id) FROM nodes),'Fixture pattern','pattern',5,1,80);
+              VALUES(101,2,(SELECT min(id) FROM nodes),'Fixture pattern','pattern',5,1,80);
             INSERT INTO memories(id,scope,body,kind) VALUES
-              (2,4,'Fixture summary','summary'),(3,4,'Fixture nested summary','summary');
-            INSERT INTO memory_inputs VALUES(2,1),(3,2);
-            INSERT INTO memory_search(rowid,body) SELECT id,body FROM memories;
+              (102,4,'Fixture summary','summary'),(103,4,'Fixture nested summary','summary');
+            INSERT INTO memory_inputs VALUES(102,101),(103,102);
+            INSERT INTO memory_search(rowid,body) SELECT id,body FROM memories WHERE id>=101;
             UPDATE collection_state SET revision=revision+1 WHERE id=1;
         """)
 
@@ -155,8 +168,10 @@ def memory_after_restart(app, exports):
     click(app, "Удалить заметку и зависимые сводки")
     wait_for(app, named("Заметок не найдено."))
     with sqlite3.connect(exports.parent / "tempo.sqlite3") as db:
-        for table in ("memories", "memory_search", "memory_inputs"):
-            assert db.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
+        for table in ("memories", "memory_search"):
+            assert db.execute(f"SELECT count(*) FROM {table} WHERE rowid>=101").fetchone() == (0,)
+        assert db.execute("SELECT count(*) FROM memory_inputs").fetchone() == (0,)
+        assert db.execute("SELECT body FROM memories WHERE id=1").fetchone() == ("Check replies",)
     print("Native memory: forgot a pattern, both dependent summaries and FTS rows")
     link = wait_for(app, lambda node: node.get_role() == Atspi.Role.CHECK_BOX
                     and named("Связать с текущим ходом")(node))
@@ -320,7 +335,11 @@ done
     click(app, "Показать следующий ход")
     click(app, "Показать следующий ход")
     wait_for(app, named("Выбор движка · 2/2 · Nf3"))
-    click(app, "Вернуться к партии")
+    submit(app, "Check replies", "Вывод сохранён #1", "Вывод из урока", "Сохранить вывод с позицией")
+    # Navigate away without closing the durable wait; resume after restart.
+    click(app, "Открыть #3")
+    click(app, "Открыть #1")
+    click(app, "1 · c4 · Гипотеза")
     wait_for(app, named("2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1"))
     print("Native lesson: c7 hint, illegal retry, accepted e6 d4, replayed c5 Nf3, restored c4")
     executable.write_text("changed")

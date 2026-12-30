@@ -184,6 +184,38 @@ impl WorkspaceStore for Library {
     }
 }
 
+impl Library {
+    /// Resolve a teaching note under both revision guards, then replay its exact
+    /// source occurrence before committing any workspace change.
+    pub async fn open_example(
+        &self,
+        expected: memory::dialogue::Revisions,
+        id: i64,
+    ) -> Result<bool, Error> {
+        let mut tx = self.0.begin_with("BEGIN IMMEDIATE").await?;
+        let mut cursor = Cursor::read(&mut tx).await?;
+        if cursor.revision != expected.board
+            || crate::store::summary(&mut tx).await?.revision != expected.library
+        {
+            return Ok(false);
+        }
+        let (record, node): (i64, i64) = sqlx::query_as(
+            "SELECT n.record_id,n.id FROM memories m JOIN nodes n ON n.id=m.node
+             WHERE m.id=? AND m.scope=3",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        cursor.record = Some(record);
+        cursor.node = Some(NodeRef::Source(node));
+        let view = read::view(&mut tx, &cursor).await?.ok_or_else(corrupt)?;
+        view.replay().ok_or_else(corrupt)?;
+        save_cursor(&mut tx, &mut cursor).await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+}
+
 async fn board_state(
     db: &mut Db,
     cursor: &Cursor,

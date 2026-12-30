@@ -29,6 +29,8 @@ function description(stage: Events[number]["stage"]) {
 function answer(result: Result) {
   if (typeof result === "string") return t[result];
   if ("Lesson" in result) return t.question;
+  if ("Takeaway" in result) return `${t.takeawaySaved} #${result.Takeaway}`;
+  if ("Examples" in result) return t.examples;
   if ("Opened" in result) {
     const date = new Date(Number(result.Opened.utc) * 1000);
     return `${result.Opened.white ? t.white : t.black} · ${date.toLocaleString(document.documentElement.lang || "ru")}`;
@@ -61,6 +63,8 @@ export function useCoach(
   const [saved, setSaved] = useState<Saved>();
   const [branches, setBranches] = useState<Branches>();
   const [warning, setWarning] = useState("");
+  const [examples, setExamples] =
+    useState<Extract<Result, { Examples: unknown }>["Examples"]>();
   const current = useRef<Job | null>(null);
   const cancelled = useRef(false);
   const active = preview?.revision === revision ? preview : undefined;
@@ -72,6 +76,7 @@ export function useCoach(
     setBusy(false);
     setReading(false);
     setBranches(undefined);
+    setExamples(undefined);
     setWarning("");
     setPreview(undefined);
     setExercise(undefined);
@@ -111,13 +116,15 @@ export function useCoach(
     refresh();
   }
 
-  function showLesson(action: Guide, { result, archive }: CoachReply) {
-    if (archive && archive !== "Unsaved" && "Saved" in archive)
-      accept(archive.Saved);
+  function showLesson(action: Guide, result: Result) {
     if (typeof result === "object" && "Lesson" in result) {
       if ("Update" in action && result.Lesson.wait !== action.Update.wait)
         throw new Error("Unmatched lesson");
-      setExercise({ lesson: result.Lesson, revision });
+      setExercise({ lesson: result.Lesson, revision: result.Lesson.revision });
+      refresh();
+    } else if (typeof result === "object" && "Takeaway" in result) {
+      setWarning(answer(result));
+      refresh();
     } else if (result === "Restored" || result === "Stale") {
       setExercise(undefined);
       setWarning(result === "Stale" ? t.Stale : "");
@@ -131,7 +138,12 @@ export function useCoach(
     setReading(true);
     try {
       const reply = await job({ Guide: action });
-      if (current.current === job) showLesson(action, reply);
+      if (current.current === job) {
+        const { archive, result } = reply;
+        if (archive && archive !== "Unsaved" && "Saved" in archive)
+          accept(archive.Saved);
+        showLesson(action, result);
+      }
     } catch {
       if (current.current === job) {
         setWarning(t.Failed);
@@ -145,22 +157,45 @@ export function useCoach(
     }
   }
 
+  function restoreConversation(history: Saved, result: Result) {
+    setEvents([]);
+    setPreview(undefined);
+    setExercise(
+      typeof result === "object" && "Lesson" in result
+        ? { lesson: result.Lesson, revision: result.Lesson.revision }
+        : undefined,
+    );
+    accept(history);
+    if (typeof result === "string" && result !== "History")
+      setWarning(answer(result));
+  }
+
+  function browsed({ archive, result }: CoachReply) {
+    if (typeof result === "object" && "Examples" in result) {
+      setExamples(result.Examples);
+      return;
+    }
+    if (result === "Restored") {
+      setExercise(undefined);
+      setPreview(undefined);
+      refresh();
+      return;
+    }
+    if (!archive || archive === "Unsaved") {
+      setWarning(result === "Stale" ? t.outdated : t.retry);
+      refresh();
+    } else if ("List" in archive) setBranches(archive.List);
+    else restoreConversation(archive.Saved, result);
+  }
+
   async function browse(action: CoachAction) {
     if (current.current) return;
     const job = start();
     setReading(true);
     try {
-      const { archive, result } = await job(action);
+      const reply = await job(action);
       if (current.current !== job) return;
-      if (!archive || archive === "Unsaved") {
-        setWarning(result === "Stale" ? t.outdated : t.retry);
-        refresh();
-      } else if ("List" in archive) setBranches(archive.List);
-      else {
-        setEvents([]);
-        setPreview(undefined);
-        accept(archive.Saved);
-      }
+      browsed(reply);
     } catch {
       if (current.current !== job) return;
       setWarning(t.retry);
@@ -257,6 +292,7 @@ export function useCoach(
     dialogue,
     saved,
     branches,
+    examples,
     warning,
     reading,
     browse,
@@ -278,6 +314,43 @@ export function useCoach(
 }
 
 type Model = ReturnType<typeof useCoach>;
+
+function Examples({ model: m, disabled }: { model: Model; disabled: boolean }) {
+  const [phrase, setPhrase] = useState("");
+  return (
+    <fieldset disabled={disabled || m.blocked}>
+      <legend>{t.examples}</legend>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void m.browse({ Examples: phrase });
+        }}
+      >
+        <label>
+          {t.weakness}
+          <input
+            value={phrase}
+            maxLength={256}
+            onChange={(e) => setPhrase(e.target.value)}
+          />
+        </label>
+        <button type="submit">{t.findExamples}</button>
+      </form>
+      <p>{t.exampleScope}</p>
+      {m.examples?.length === 0 && <p role="status">{t.noExamples}</p>}
+      <ul>
+        {m.examples?.map((e) => (
+          <li key={e.id}>
+            <p>{e.text}</p>
+            <button onClick={() => void m.browse({ Example: e.id })}>
+              {t.openExample} #{e.id} · {e.source?.node}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
+  );
+}
 
 function History({ model: m, disabled }: { model: Model; disabled: boolean }) {
   return (
@@ -418,6 +491,7 @@ export function Coach({
         )}
       </fieldset>
       <History model={m} disabled={disabled} />
+      <Examples model={m} disabled={disabled} />
       <div role="log">
         {m.dialogue.map((line, i) => (
           <p key={i}>

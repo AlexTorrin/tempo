@@ -34,11 +34,13 @@ pub enum Guide {
 pub enum Step {
     Hint,
     Try(String),
+    Save(String),
     Exit,
 }
 
 #[derive(Serialize, TS)]
 pub struct Question {
+    revision: String,
     wait: String,
     stage: u8,
     hint: Option<String>,
@@ -113,6 +115,7 @@ fn question(wait: &Wait<'_>, feedback: Option<Feedback>) -> CoachOutcome {
     let position = wait.position();
     let (stage, hint) = hint(wait);
     CoachOutcome::Lesson(Box::new(Question {
+        revision: wait.board_revision().to_string(),
         wait: wait.id().to_string(),
         stage,
         hint,
@@ -121,6 +124,25 @@ fn question(wait: &Wait<'_>, feedback: Option<Feedback>) -> CoachOutcome {
         legal: position.legal_moves().into_iter().map(|m| m.uci).collect(),
         feedback,
     }))
+}
+
+pub(super) async fn resume(
+    db: &Library,
+    branch: i64,
+    board: i64,
+    dialogue: &mut Dialogue,
+) -> Result<CoachOutcome, Error> {
+    dialogue.wait = None;
+    let Some(wait) = db.resume_wait(branch, board).await? else {
+        return Ok(CoachOutcome::History);
+    };
+    let saved = wait.feedback().await?.map(feedback).transpose()?;
+    dialogue.wait = Some(Handle {
+        branch,
+        board,
+        token: wait.id(),
+    });
+    Ok(question(&wait, saved))
 }
 
 pub(super) fn failure(error: Error) -> CoachOutcome {
@@ -236,6 +258,12 @@ impl Guide {
                             .submit(token, uci, queue.ok_or(Error::Executable)?, stop)
                             .await?;
                         Ok(question(&wait, Some(feedback(reply)?)))
+                    }
+                    Step::Save(text) => {
+                        let id = wait
+                            .save_takeaway(number(&input.library).map_err(|_| Error::Busy)?, text)
+                            .await?;
+                        Ok(CoachOutcome::Takeaway(id.to_string()))
                     }
                 }
             }

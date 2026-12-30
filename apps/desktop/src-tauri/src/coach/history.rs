@@ -89,9 +89,13 @@ pub(super) async fn browse(
     let Some(c) = db.dialogue(revisions, action).await.map_err(|_| ())? else {
         return Ok(CoachOutcome::Stale);
     };
+    let branch = c.branch.id;
+    let board = c.revisions.board;
     *archive = Some(c.into());
     dialogue.card = None;
-    Ok(CoachOutcome::History)
+    Ok(super::lesson::resume(db, branch, board, dialogue)
+        .await
+        .unwrap_or_else(super::lesson::failure))
 }
 
 // Archive only host-rendered exchanges. Playback and tool activity are transient.

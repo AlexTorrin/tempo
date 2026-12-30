@@ -232,4 +232,41 @@ done
     assert_eq!(comparison["trial"]["frames"][0][0], "e4");
     assert!(comparison["accepted"].is_null());
     assert_eq!(db.workspace(None).await.unwrap().revision, 1);
+    // A new host has neither selected engine nor in-memory wait handle.
+    let service = Service::default();
+    let mut resume = input(6, 1, json!({"Resume":"1"}));
+    resume.library = db.summary().await.unwrap().revision.to_string();
+    let resumed = serde_json::to_value(service.turn(&db, resume).await.unwrap()).unwrap();
+    assert_eq!(resumed["result"]["Lesson"]["revision"], "2");
+    assert_eq!(resumed["result"]["Lesson"]["stage"], 1);
+    assert_eq!(resumed["result"]["Lesson"]["feedback"], *comparison);
+    let mut save = input(
+        7,
+        2,
+        json!({"Guide":{"Update":{"wait":"1","stage":1,"step":{"Save":"Check replies"}}}}),
+    );
+    save.branch = Some("1".into());
+    save.library = db.summary().await.unwrap().revision.to_string();
+    assert!(matches!(
+        service.turn(&db, save).await.unwrap().result,
+        CoachOutcome::Takeaway(_)
+    ));
+    let mut examples = input(8, 2, json!({"Examples":"Check replies"}));
+    examples.library = db.summary().await.unwrap().revision.to_string();
+    let wire = serde_json::to_value(service.turn(&db, examples).await.unwrap()).unwrap();
+    assert_eq!(wire["result"]["Examples"][0]["origin"], "Player");
+    assert_eq!(wire["result"]["Examples"][0]["source"]["node"], "s:1");
+    let mut stale = input(9, 2, json!({"Example":"1"}));
+    stale.library = "0".into();
+    assert!(matches!(
+        service.turn(&db, stale).await.unwrap().result,
+        CoachOutcome::Stale
+    ));
+    let mut open = input(10, 2, json!({"Example":"1"}));
+    open.library = db.summary().await.unwrap().revision.to_string();
+    assert!(matches!(
+        service.turn(&db, open).await.unwrap().result,
+        CoachOutcome::Restored
+    ));
+    assert_eq!(db.workspace(None).await.unwrap().revision, 3);
 }

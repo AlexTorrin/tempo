@@ -1,5 +1,16 @@
 # Quality gates
 
+## 06B.4 · Linked takeaway and offline lesson release
+
+See [RELEASE_WALKTHROUGH.md](RELEASE_WALKTHROUGH.md) for the full manual
+acceptance path, specification invariants and fixture limitations.
+Run `cargo test --locked -p adapters --test review lesson`,
+`cargo test --locked -p desktop desktop_coach`,
+`pnpm exec vitest run apps/desktop/tests/board.test.tsx` and `just check`.
+The native smoke saves a linked note, leaves the wait active, restarts,
+resumes without selecting an engine, replays the attempt, searches an exact
+phrase and opens the supporting e4 occurrence before restoring c4.
+
 ## 06B.3 · Guided review on Linux
 
 Run `cargo test --locked -p desktop desktop_coach` and

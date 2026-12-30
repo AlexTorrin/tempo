@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::num::NonZeroU64;
 use tokio::sync::Mutex;
 use ts_rs::TS;
+mod examples;
 mod history;
 pub(super) mod lesson;
 pub(super) use history::Archive;
@@ -34,6 +35,8 @@ pub struct CoachInput {
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub enum CoachAction {
+    Examples(String),
+    Example(String),
     Guide(lesson::Guide),
     History,
     Resume(String),
@@ -107,6 +110,8 @@ impl From<Activity> for Event {
 
 #[derive(Serialize, TS)]
 pub enum CoachOutcome {
+    Examples(Vec<crate::memories::MemoryRow>),
+    Takeaway(String),
     Lesson(Box<lesson::Question>),
     Illegal,
     History,
@@ -344,6 +349,12 @@ impl Service {
         }
         let dialogue = state.as_mut().ok_or(())?;
         dialogue.last = input.request;
+        if matches!(
+            input.action,
+            CoachAction::Examples(_) | CoachAction::Example(_)
+        ) {
+            return examples::run(db, input, dialogue).await;
+        }
         if let CoachAction::Guide(action) = &input.action {
             let queue = selected
                 .as_ref()

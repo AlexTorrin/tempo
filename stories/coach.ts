@@ -1,4 +1,5 @@
 export const idleCoach = {
+  examples: undefined,
   guide: () => Promise.resolve(),
   lesson: undefined,
   active: undefined,

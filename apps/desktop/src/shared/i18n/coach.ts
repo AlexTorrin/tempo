@@ -1,4 +1,16 @@
 const en = {
+  takeaway: "Lesson takeaway",
+  saveTakeaway: "Save linked takeaway",
+  takeawaySaved: "Takeaway saved",
+  playerNote:
+    "Your note, not a verified pattern. Linked to the position before the reviewed move. Manage it in Settings → Teaching memory.",
+  examples: "Previous examples",
+  weakness: "Exact phrase in your takeaways",
+  findExamples: "Find previous examples",
+  noExamples: "No linked takeaways match this phrase.",
+  openExample: "Open supporting position",
+  exampleScope:
+    "Up to 50 recent linked teaching notes across your library; empty phrase lists all. Text matches are not proof of a recurring weakness. Resume the saved branch to return to the lesson.",
   why: "Why did the position change?",
   guideEngine:
     "For guided review, select the same Stockfish build used for this review.",
@@ -74,6 +86,18 @@ const en = {
   Interrupted: "Interrupted",
 };
 const ru: typeof en = {
+  takeaway: "Вывод из урока",
+  saveTakeaway: "Сохранить вывод с позицией",
+  takeawaySaved: "Вывод сохранён",
+  playerNote:
+    "Ваша заметка, не подтверждённая закономерность. Привязана к позиции перед разобранным ходом. Управление: Настройки → Учебная память.",
+  examples: "Предыдущие примеры",
+  weakness: "Точная фраза в ваших выводах",
+  findExamples: "Найти предыдущие примеры",
+  noExamples: "Выводов с такой фразой и позицией не найдено.",
+  openExample: "Открыть исходную позицию",
+  exampleScope:
+    "До 50 последних учебных заметок с позициями по всей библиотеке; пустая фраза показывает все. Совпадение текста не доказывает повторяющуюся слабость. Для возврата к уроку продолжите сохранённую ветку.",
   why: "Почему изменилась позиция?",
   guideEngine: "Для урока выберите ту же сборку Stockfish, что и при разборе.",
   expectation: "Потеря ожидания для ходящей стороны по сравнению с",

@@ -213,7 +213,7 @@ async fn entry(db: &mut Db, scope: Scope, row: SqliteRow) -> Result<Entry, Error
     })
 }
 
-async fn insert(db: &mut Db, note: Note) -> Result<i64, Error> {
+pub(crate) async fn insert(db: &mut Db, note: Note) -> Result<i64, Error> {
     if !note.valid() {
         return Err(invalid());
     }
