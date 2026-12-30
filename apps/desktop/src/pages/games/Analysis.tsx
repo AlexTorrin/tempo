@@ -23,7 +23,7 @@ function Evidence({ result }: { result: EngineResult }) {
     return (
       <p role={result === "Failed" ? "alert" : "status"}>{notices[result]}</p>
     );
-  if ("Report" in result) return null;
+  if (!("Complete" in result)) return null;
   const run = result.Complete;
   return (
     <div role="status">
@@ -95,6 +95,7 @@ function Panel({
   const [reviewing, setReviewing] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const running = useRef("");
+  const locked = disabled || pending !== null;
   useEffect(
     () => () => {
       if (running.current) cancel(revision, running.current);
@@ -159,7 +160,7 @@ function Panel({
       }}
       onChange={() => setResult(null)}
     >
-      <fieldset disabled={disabled || pending !== null}>
+      <fieldset disabled={locked}>
         <legend>Stockfish</legend>
         <button type="button" onClick={() => void submit()}>
           {text.selectEngine}
@@ -194,7 +195,7 @@ function Panel({
         </button>
       )}
       {result && <Evidence result={result} />}
-      <fieldset disabled={disabled || pending !== null}>
+      <fieldset disabled={locked}>
         <legend>{text.review}</legend>
         <p>{text.reviewHelp}</p>
         <div className="formats">
@@ -214,6 +215,8 @@ function Panel({
         </div>
         {report && (
           <Review
+            revision={revision}
+            locked={locked}
             report={report}
             jump={jump}
             refresh={selection ? (node) => run({ Refresh: { node } }) : null}

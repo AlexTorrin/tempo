@@ -413,3 +413,17 @@ dd {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.diff-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  padding: 12px;
+  margin-block: 8px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.diff-card h4 {
+  margin: 0;
+}
+.diff-card summary {
+  cursor: pointer;
+}

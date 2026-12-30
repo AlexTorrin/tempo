@@ -33,6 +33,10 @@ pub struct EngineInput {
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub enum EngineAction {
+    Compare {
+        node: String,
+        checkpoint: String,
+    },
     Report,
     Select {
         english: bool,
@@ -60,6 +64,7 @@ pub struct EngineReply {
 
 #[derive(Serialize, TS)]
 pub enum EngineResult {
+    Comparison(Box<crate::diff::Comparison>),
     Report(MoveReport),
     Selected,
     Cancelled,
@@ -157,6 +162,10 @@ impl Service {
                 token.cancel();
             }
             return Ok(EngineResult::Cancelled);
+        }
+        if let EngineAction::Compare { node, checkpoint } = &input.action {
+            let view = snapshot(db, &input.revision).await?;
+            return crate::diff::read(db, view, node, checkpoint).await;
         }
         if matches!(input.action, EngineAction::Report) {
             let view = snapshot(db, &input.revision).await?;

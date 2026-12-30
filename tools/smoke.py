@@ -136,7 +136,9 @@ while read -r line; do
             *'moves e2e4 '*) move=c7c5 ;;
             *) move=e2e4 ;;
         esac
-        echo "info depth 3 multipv 1 score cp -10 wdl $wdl nodes 99 pv $move"
+        reply=''
+        test "$move" = c7c5 && reply=' g1f3'
+        echo "info depth 3 multipv 1 score cp -10 wdl $wdl nodes 99 pv $move$reply"
         echo "bestmove $move" ;;
     quit) exit 0 ;;
  esac
@@ -168,6 +170,14 @@ done
     wait_for(app, named("2 · Чёрные · e7e5 · Зевок"))
     click(app, "Пересчитать 2 · e7e5")
     wait_for(app, named("Stockfish #6"))
+    click(app, "Сравнить ход 2 · e7e5")
+    wait_for(app, named("Сыграно: e5"))
+    wait_for(app, named("Нет проверенного ответа"))
+    wait_for(app, named("Выбор движка: c5"))
+    wait_for(app, named("c5 Nf3"))
+    wait_for(app, named("2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1"))
+    click(app, "Закрыть сравнение 2 · e7e5")
+    print("Native comparison: e5 evidence only, c5 Nf3, c4 preserved")
     print("Native review: source e4 e5 from c4, Black blunder, fresh root #6")
     click(app, "Включить авторазбор")
     wait_for(app, named("Партий в очереди с учётом повторных попыток: 0"))

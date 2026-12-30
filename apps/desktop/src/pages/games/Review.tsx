@@ -1,9 +1,13 @@
+import { useState } from "react";
+import { PositionDiff } from "./PositionDiff";
 import { text } from "../../shared/i18n";
 import type { MoveReport } from "../../shared/ipc";
 
 type Row = MoveReport["plies"][number];
 type Verified = Exclude<Row["decision"], string>["Verified"];
 interface Props {
+  revision: string;
+  locked: boolean;
   report: MoveReport;
   jump: (node: string) => void;
   refresh: ((node: string) => void) | null;
@@ -90,7 +94,12 @@ function Chart({ report, jump }: Pick<Props, "report" | "jump">) {
   );
 }
 
-export function Review({ report, jump, refresh }: Props) {
+export function Review({ report, jump, refresh, revision, locked }: Props) {
+  const [selected, select] = useState<{
+    report: MoveReport;
+    node: string;
+  } | null>(null);
+  const openNode = selected?.report === report ? selected.node : null;
   if (!report.plies.length) return <p role="status">{text.reviewEmpty}</p>;
   const critical = report.plies.flatMap((row, i) =>
     typeof row.decision !== "string" && row.decision.Verified.loss_bp > 500
@@ -129,6 +138,29 @@ export function Review({ report, jump, refresh }: Props) {
               {text.afterMove} {label(row, i)}
             </button>
             <Decision decision={row.decision} />
+            {row.checkpoint && (
+              <button
+                type="button"
+                aria-expanded={openNode === row.node}
+                onClick={() =>
+                  select(
+                    openNode === row.node ? null : { report, node: row.node },
+                  )
+                }
+              >
+                {openNode === row.node ? text.closeDiff : text.compareMove}{" "}
+                {i + 1} · {row.uci}
+              </button>
+            )}
+            {!locked && row.checkpoint && openNode === row.node && (
+              <PositionDiff
+                revision={revision}
+                node={row.node}
+                checkpoint={row.checkpoint}
+                uci={row.uci}
+                white={row.white}
+              />
+            )}
             {refresh && (
               <button type="button" onClick={() => refresh(row.node)}>
                 {text.refreshMove} {i + 1} · {row.uci}

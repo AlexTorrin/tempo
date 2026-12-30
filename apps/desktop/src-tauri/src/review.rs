@@ -35,6 +35,7 @@ pub struct MoveReport {
 
 #[derive(Serialize, TS)]
 pub struct MoveRow {
+    checkpoint: Option<String>,
     before: String,
     node: String,
     uci: String,
@@ -84,7 +85,7 @@ impl From<WhiteSample> for Point {
     }
 }
 
-fn decision(review: Option<analysis::Review>) -> Decision {
+pub fn decision(review: Option<analysis::Review>) -> Decision {
     let Some(review) = review else {
         return Decision::Pending;
     };
@@ -122,6 +123,7 @@ impl From<adapters::Report> for MoveReport {
                 .plies
                 .into_iter()
                 .map(|ply| MoveRow {
+                    checkpoint: ply.checkpoint.map(|id| id.to_string()),
                     before: NodeRef::Source(ply.before).key(),
                     node: NodeRef::Source(ply.after).key(),
                     uci: ply.uci,

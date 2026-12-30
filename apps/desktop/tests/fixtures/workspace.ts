@@ -174,6 +174,7 @@ export function installWorkspaceBridge() {
                 plies: [
                   {
                     before: "s:1",
+                    checkpoint: "1",
                     node: "s:2",
                     white: true,
                     uci: "e2e4",

@@ -732,6 +732,7 @@ dependencies = [
  "agent-runtime",
  "analysis",
  "chess-core",
+ "chess-knowledge",
  "engine",
  "game-library",
  "gtk",

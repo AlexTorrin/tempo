@@ -8,6 +8,7 @@ mod analysis;
 use analysis::{EngineInput, EngineReply, Service};
 mod board;
 mod coach;
+mod diff;
 mod library;
 mod models;
 mod review;
@@ -147,6 +148,11 @@ macro_rules! commands {
                 format!("export {}", review::ReviewPass::decl(&config)),
                 format!("export {}", review::MoveReport::decl(&config)),
                 review::MoveRow::decl(&config),
+                diff::Comparison::decl(&config),
+                diff::CardEvidence::decl(&config),
+                diff::Observation::decl(&config),
+                diff::Feature::decl(&config),
+                diff::Basis::decl(&config),
                 review::Decision::decl(&config),
                 review::Point::decl(&config),
                 review::Rating::decl(&config),

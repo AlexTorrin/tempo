@@ -168,6 +168,97 @@ test("a late coach card after cancellation cannot start playback", async () => {
   screen.getByText(rootView.fen);
 });
 
+test("comparison retries, withholds unsupported gains and ignores obsolete selections", async () => {
+  const user = userEvent.setup();
+  const row = {
+    before: "s:1",
+    node: "s:2",
+    checkpoint: "15",
+    white: true,
+    uci: "e2e4",
+    decision: "Unavailable",
+  };
+  const report = {
+    Report: {
+      classifier: "tempo-wdl-v1",
+      white: [0, 1],
+      black: [0, 0],
+      plies: [row],
+    },
+  };
+  const fact = {
+    white: true,
+    basis: "Candidate",
+    feature: "Fork",
+    notation: "Ne5",
+    before: null,
+    after: 1,
+  };
+  const played = {
+    san: "e4",
+    uci: "e2e4",
+    run: "11",
+    pv: 1,
+    witness: [["e4"], 9],
+    facts: [{ ...fact, id: "f1" }],
+  };
+  const comparison = {
+    Comparison: {
+      ...row,
+      played,
+      alternative: {
+        ...played,
+        san: "d4",
+        uci: "d2d4",
+        run: "10",
+        facts: [],
+        witness: [["d4", "d5"], 0],
+      },
+    },
+  };
+  let finish: () => void = () => {
+    throw new Error("Missing comparison");
+  };
+  vi.mocked(invoke)
+    .mockImplementationOnce((_, args) => Promise.resolve(reply(args)))
+    .mockImplementationOnce((_, args) => engineReply(args, report))
+    .mockRejectedValueOnce(new Error("lost"))
+    .mockImplementationOnce((_, args) => engineReply(args, comparison))
+    .mockImplementationOnce(
+      (_, args) =>
+        new Promise((resolve) => {
+          finish = () => resolve(engineReply(args, comparison));
+        }),
+    )
+    .mockImplementationOnce((_, args) =>
+      engineReply(args, {
+        Comparison: { ...comparison.Comparison, checkpoint: "16" },
+      }),
+    );
+  render(<App />);
+  await user.click(await screen.findByText("Загрузить сохранённый разбор"));
+  const button = await screen.findByText("Сравнить ход 1 · e2e4");
+  await user.click(button);
+  await user.click(await screen.findByText("Повторить"));
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: { action: { Compare: { node: "s:2", checkpoint: "15" } } },
+  });
+  await screen.findByText(/Нет проверенного ответа/);
+  expect(screen.queryByText(/\+9/)).toBeNull();
+  expect(screen.getByText(/Возможный мотив.*Вилка/).dataset.fact).toBe("f1");
+  screen.getByText("d4 d5");
+  await user.click(button);
+  await user.click(button);
+  await user.click(button);
+  await user.click(button);
+  await screen.findByText(/Разбор изменился/);
+  await act(async () => {
+    finish();
+    await Promise.resolve();
+  });
+  expect(screen.queryByText("d4 d5")).toBeNull();
+});
+
 test("partial review withholds scores, retries refresh and ignores a late report", async () => {
   const user = userEvent.setup();
   const report = {

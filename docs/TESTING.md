@@ -16,6 +16,19 @@ Follow LINUX.md once online. The pnpm install policy allows esbuild and leaves L
 
 ## Required regressions
 
+### 05B.2 desktop comparison cards
+
+Load a saved review in Games. Activate Compare move on a reviewed ply,
+check the mover, assessment, run/PV and before/after facts, expand More
+changes and close. Pending plies have no comparison. Reopen after a refresh
+to read the new checkpoint. The original workspace branch should stay open.
+
+`pnpm exec vitest run apps/desktop/tests/board.test.tsx` covers retry,
+an unsupported one-ply material claim, candidate labeling, another
+checkpoint and a delayed reply after dismissal. The Linux smoke compares
+Black's e5 (no searched reply) with c5 Nf3 after refresh while c4 remains
+on the main board. The scripted scores exercise display only.
+
 ### 05B.1 saved Position Diff
 
 Run `cargo test --locked -p adapters --test review position_diff -- --nocapture`.
