@@ -8,5 +8,6 @@ publish = false
 workspace = true
 
 [dependencies]
+chess-knowledge = { version = "0.1.0", path = "../chess-knowledge" }
 chess-core = { version = "0.1.0", path = "../chess-core" }
 engine = { version = "0.1.0", path = "../engine" }

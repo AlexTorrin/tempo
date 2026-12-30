@@ -2,10 +2,12 @@
 use chess_core::{ChessError, GameLine, MoveNotation, PositionSnapshot};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod motifs;
+pub use motifs::{Man, Motif};
 mod structure;
 pub use structure::Structure;
 
-pub const EXTRACTOR_VERSION: &str = "board-v2";
+pub const EXTRACTOR_VERSION: &str = "board-v3";
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Side {
@@ -26,6 +28,11 @@ impl Side {
 /// Piece symbols use FEN case. A relation belongs to the source piece's side.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Key {
+    Candidate {
+        kind: Motif,
+        source: Man,
+        targets: Vec<Man>,
+    },
     Occupies {
         piece: char,
         square: String,
@@ -58,6 +65,7 @@ pub enum Key {
 impl Key {
     pub fn affected_side(&self) -> Side {
         match *self {
+            Self::Candidate { ref source, .. } => Side::of(source.piece),
             Self::Mobility(side) | Self::Structure { side, .. } => side,
             Self::Material(piece)
             | Self::Occupies { piece, .. }
@@ -69,6 +77,11 @@ impl Key {
 
     pub fn confidence(&self) -> Confidence {
         match self {
+            Self::Candidate {
+                kind: Motif::Outpost,
+                ..
+            } => Confidence::Strategic,
+            Self::Candidate { .. } => Confidence::Candidate,
             Self::LegalCapture { .. } | Self::Mobility(_) => Confidence::Legal,
             Self::Structure {
                 feature: Structure::Backward(_) | Structure::WeakSquare(_) | Structure::Space(_),
@@ -131,6 +144,7 @@ fn features(line: &GameLine) -> Features {
         }
     }
     structure::extend(&placements, &mut values);
+    motifs::extend(&placements, &mut values);
     let (mobility, captures) = line.mobility_and_captures();
     let turn = if position.white_to_move() {
         Side::White
@@ -163,6 +177,7 @@ pub struct FactId {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Confidence {
+    Candidate,
     Geometric,
     Legal,
     Strategic,
@@ -212,10 +227,24 @@ pub fn compare(node_id: u64, root: &GameLine, uci: &str) -> Result<Comparison, C
             });
         }
     }
+    changes.sort_by_key(|change| match &change.id.key {
+        Key::Material(_) => 0,
+        Key::Candidate { .. } if change.after.is_some() => 1,
+        Key::Occupies { .. } => 2,
+        Key::Candidate { .. } | Key::LegalCapture { .. } => 3,
+        Key::Structure { .. } => 4,
+        _ => 5,
+    });
     Ok(Comparison {
         played,
         before,
         after,
         changes,
     })
+}
+
+impl Comparison {
+    pub fn highlights(&self) -> &[Change] {
+        &self.changes[..self.changes.len().min(3)]
+    }
 }

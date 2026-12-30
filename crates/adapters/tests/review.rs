@@ -28,6 +28,15 @@ row() {
     echo "info depth 5 multipv $1 score $2 wdl $3 nodes 100 pv $4"
 }
 case "$width $position $go" in
+    1*'2r1r3/8/8/1N6/8/K7 w - - 0 1 go nodes 100')
+        row 1 'cp 400' '900 100 0' 'b3a5 e6e5 a5c6 h8g7'
+        best=b3a5;;
+    1*' moves b3d4 go nodes 100')
+        row 1 'cp 0' '0 1000 0' 'e6e1 a1a2 c6d6'
+        best=e6e1;;
+    1*'go nodes 100 searchmoves b3d4')
+        row 1 'cp 0' '0 1000 0' 'b3d4 e6e1 a1a2 c6d6'
+        best=b3d4;;
     1*' w KQkq - 0 1 go nodes 100')
         row 1 'cp 20' '300 500 200' e2e4
         best=e2e4;;
@@ -79,6 +88,89 @@ async fn pinned(db: &adapters::Library, executable: std::path::PathBuf) -> Queue
     )
     .await
     .unwrap()
+}
+
+#[tokio::test]
+async fn explanation_distinguishes_short_multipv_lines_without_claiming_gain() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_db, queue) = fixture(dir.path(), "1.e4 c5 *", ENGINE).await;
+    let cancel = CancellationToken::new();
+    let mut request = Request {
+        nodes: 100,
+        ..Request::default()
+    };
+    let first = analysis::explain(
+        1,
+        &queue,
+        Priority::Interactive,
+        request.clone(),
+        "e2e4",
+        &cancel,
+    )
+    .await
+    .unwrap();
+    assert!(first.alternative.is_none());
+    assert!(first.played.witness.is_none());
+    request.line.play_uci("e2e4").unwrap();
+    request.settings.multipv = 2;
+    let second = analysis::explain(2, &queue, Priority::Interactive, request, "c7c5", &cancel)
+        .await
+        .unwrap();
+    let other = second.alternative.unwrap();
+    assert_eq!(second.played.run_id, other.run_id);
+    assert_eq!((second.played.pv_index, other.pv_index), (1, 0));
+    assert!(second.played.witness.is_none() && other.witness.is_none());
+}
+
+#[tokio::test]
+async fn explanation_replays_check_against_apparent_fork() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_db, queue) = fixture(dir.path(), "1.e4 *", ENGINE).await;
+    let line =
+        GameLine::new(PositionSnapshot::from_fen("7k/8/2r1r3/8/8/1N6/8/K7 w - - 0 1").unwrap());
+    let request = Request {
+        line: line.clone(),
+        nodes: 100,
+        ..Request::default()
+    };
+    let result = analysis::explain(
+        9,
+        &queue,
+        Priority::Interactive,
+        request,
+        "b3d4",
+        &CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    let other = result.alternative.unwrap();
+    assert_eq!(result.played.board.before.values, other.board.before.values);
+    assert_eq!(result.played.board.played.san, "Nd4");
+    assert_eq!(other.board.played.san, "Na5");
+    assert_ne!(other.run_id, result.played.run_id);
+    let fork = result.played.witness.unwrap();
+    let capture = other.witness.unwrap();
+    assert_eq!(fork.line[1].san, "Re1+");
+    assert_eq!(fork.mover_material_delta, 0);
+    assert_eq!(capture.mover_material_delta, 5);
+    println!("Played {fork:?}; alternative {capture:?}");
+
+    let rows = sqlx::query_as("SELECT id,compatibility,evidence FROM engine_runs ORDER BY id")
+        .fetch_all(&mut connection(dir.path()).await)
+        .await
+        .unwrap();
+    let replay = || engine::Replay::new(rows.clone()).unwrap();
+    let restored = analysis::explain_replay(9, &line, 100, "b3d4", replay())
+        .await
+        .unwrap();
+    assert_eq!(restored.played.run_id, result.played.run_id);
+    assert_eq!(restored.played.witness.unwrap().line, fork.line);
+    assert_eq!(
+        analysis::explain_replay(9, &line, 200, "b3d4", replay())
+            .await
+            .unwrap_err(),
+        Error::Storage
+    );
 }
 
 #[tokio::test]

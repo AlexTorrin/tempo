@@ -60,7 +60,7 @@ fn mirrored_advance_changes_cover_center_and_strategic_candidates() {
         ] {
             let k = key(side, feature);
             let change = c.changes.iter().find(|f| f.id.key == k).unwrap();
-            assert_eq!(change.id.extractor_version, "board-v2");
+            assert_eq!(change.id.extractor_version, "board-v3");
             assert_eq!(change.id.key.affected_side(), side);
             assert_eq!(
                 (change.before, change.after, change.confidence),

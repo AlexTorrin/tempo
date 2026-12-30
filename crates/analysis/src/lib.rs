@@ -3,6 +3,9 @@
 
 use engine::{CancellationToken, Error, Priority, Queue, Request, Run, Score, Variation, Wdl};
 
+mod explanation;
+pub use explanation::{Explanation, MoveFacts, Witness, explain, explain_replay};
+
 #[cfg(test)]
 mod tests;
 

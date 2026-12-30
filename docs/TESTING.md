@@ -1,4 +1,5 @@
 # Quality gates
+
 At 00A just check must run real rustfmt --check via cargo fmt --all -- --check, cargo clippy --workspace --all-targets -- -D warnings, cargo test --workspace, pinned Prettier, typed ESLint, TypeScript strict checks, Vitest with Testing Library and binding drift check. Bootstrap one real test per side. No empty-pass flags.
 At 00B add cargo nextest run --workspace plus doctests, proptest, Knip, dependency-cruiser, boundaries, Cargo graph check, Storybook build, Playwright and Linux Tauri smoke with a virtual display. Use reproducible fixtures, browser IPC doubles only in tests. Real desktop smoke must observe the Rust app version. Define just arch, just test, just check and just audit. Run cargo-deny licenses, bans and sources locally. Refresh advisory data in the networked audit job, report freshness separately. Do not make offline checks depend on hosted APIs.
 Lefthook pre-commit runs fast formatting and lint checks. Private GitHub Actions on PR and main runs locked installs, just check and just audit on Linux with native libraries. Use read-only contents permission, pin actions, no real data or secrets. Track complexity limits and narrow generated-code exclusions. Reject undocumented suppressions.
@@ -14,6 +15,22 @@ Follow LINUX.md once online. The pnpm install policy allows esbuild and leaves L
 `just audit` repeats local policy and fetches RustSec, prints the database revision and timestamp, then checks advisories. Private PRs and main pushes run this networked job separately from the Linux suite. No credentials or external game data are required.
 
 ## Required regressions
+
+### 05A.3 tactical witnesses
+
+Run `cargo test --locked -p chess-knowledge -p analysis` for candidate
+geometry, strategic outposts, ranking, Black's recapture accounting and
+illegal or missing replies. Run
+`cargo test --locked -p adapters --test review explanation -- --nocapture`
+for a pinned scripted UCI process with a temporary SQLite cache.
+
+Set up `7k/8/2r1r3/8/8/1N6/8/K7 w - - 0 1`. Follow `Nd4 Re1+ Ka2 Rd6`:
+the knight attacks both rooks but the check gives Black time to save the
+second rook. The printed delta is zero. Reset and follow the fixture's
+`Na5 Re5 Nxc6 Kg7`: the endpoint delta is +5. These scripted lines test
+evidence handling without asserting optimal play. Check replay rejects
+the changed budget and short MultiPV lines have distinct indices and no
+witness. See ADR 0037.
 
 ### 05A.2 structural features
 
@@ -355,6 +372,7 @@ serialization, 503 followed by a persistent 429, hostile URLs, redirects and
 an oversized response. No account or API token is needed.
 
 ### Suite coverage
+
 - Replay PGN including branches, underpromotion, en passant, both castlings, repetition and illegal tokens. Property-test replay/undo and SAN round trips.
 - Fake UCI transcript handles black-to-move scores, mate, missing MultiPV, stale bestmove and timeout. Real local engine smoke checks legality, no brittle exact score.
 - Provider stubs invent a score, attempt a tool outside policy, request an obsolete diagram and return broken JSON. No invented authoritative output, no cloud fallback.
