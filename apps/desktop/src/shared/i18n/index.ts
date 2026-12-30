@@ -170,7 +170,7 @@ const en = {
   boardWorkspace: "Game board",
   chessboard: "Chessboard; use the UCI form for keyboard moves",
   boardInstructions:
-    "Left/Right: history. Home: root. Trial moves are hypotheses, not engine recommendations. Undo returns to the parent without deleting branches.",
+    "Use ← and → to browse moves. Home returns to the starting position. A trial move creates a variation and keeps the original game intact.",
   boardConflict:
     "The board changed. Current position restored; retry your action.",
   illegalBoardMove: "Illegal move. The board and imported game are unchanged.",
@@ -464,7 +464,7 @@ const ru: Partial<typeof en> = {
   boardWorkspace: "Доска партии",
   chessboard: "Шахматная доска; для ходов с клавиатуры используйте форму UCI",
   boardInstructions:
-    "Влево/вправо: история. Home: начало. Пробные ходы — гипотезы, не рекомендации движка. Отмена возвращает к родителю без удаления веток.",
+    "Листайте ходы клавишами ← и →. Home вернёт к начальной позиции. Пробный ход создаёт вариант и сохраняет исходную партию без изменений.",
   boardConflict:
     "Доска изменилась. Текущая позиция восстановлена; повторите действие.",
   illegalBoardMove:

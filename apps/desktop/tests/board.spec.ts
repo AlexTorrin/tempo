@@ -61,6 +61,39 @@ test("rail restores its split, stacks in order and keeps the opened position acr
   ).toBe(true);
 });
 
+test("compact navigation preserves the loaded review and unfinished move", async ({
+  page,
+}) => {
+  await page.addInitScript(installWorkspaceBridge);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await page.getByText("Открыть #1", { exact: true }).click();
+  await page.getByRole("button", { name: "Анализ", exact: true }).click();
+  await page.getByText("Загрузить сохранённый разбор").click();
+  const chart = page.getByRole("group", { name: /Ожидание движка/ });
+  const point = chart.getByRole("button", { name: /e2e4.*55%.*43%/ });
+  await expect(point).toBeVisible();
+  const move = page.getByLabel(/Ход в UCI/);
+  await move.fill("e2e");
+
+  for (const [width, direction] of [
+    [720, "row"],
+    [721, "column"],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(page.locator("nav")).toHaveCSS("flex-direction", direction);
+    await expect(point).toBeVisible();
+    await expect(move).toHaveValue("e2e");
+    await expect(move).toBeFocused();
+  }
+  await move.press("4");
+  await move.press("Enter");
+  await expect(page.locator('.move-list [aria-current="step"]')).toContainText(
+    "e4",
+  );
+  await expect(chart).toHaveCount(0);
+});
+
 test("keyboard jumps after a chart sample and before a critical move", async ({
   page,
 }) => {

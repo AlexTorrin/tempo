@@ -22,6 +22,16 @@ the restored split. At 360 px check order and horizontal overflow. Vitest
 also checks preview continuity, retry, mate, cancellation and obsolete
 replies. Native smoke uses scripted UCI to check the Black position after c4.
 
+Run `pnpm exec playwright test apps/desktop/tests/board.spec.ts -g "compact navigation"`
+after building. Load a saved review, type `e2e` into the UCI editor and resize
+from 1280 to 720 and back to 721 px. The navigation moves above the board
+at 720 px. Check the same chart point, input draft and keyboard focus at
+both widths. Type `4` and press Enter. The move list now selects e4 and
+the previous position's chart disappears. The test uses a transport double
+and never launches an engine. Also check the flip control beside the board
+heading, the evaluation below the board and the wrapping UCI controls with
+long Russian labels in both themes.
+
 ## UX.2.1 · A single clickable move list
 
 Owning module: `pages/games`. DESIGN_SYSTEM sections 2, 3 and 8 require

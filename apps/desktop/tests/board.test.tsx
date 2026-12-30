@@ -4,22 +4,10 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import type { WorkspaceView } from "../src/shared/ipc";
 import { rootView } from "./fixtures/workspace";
+import { compactLayout } from "./fixtures/layout";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-// jsdom has no layout. Playwright exercises the real resize observer.
-vi.stubGlobal(
-  "ResizeObserver",
-  class {
-    observe = vi.fn();
-    unobserve = vi.fn();
-    disconnect = vi.fn();
-  },
-);
-vi.stubGlobal("matchMedia", () => ({
-  matches: true,
-  addEventListener: vi.fn(),
-  removeEventListener: vi.fn(),
-}));
+compactLayout();
 const { App } = await import("../src/app/App");
 beforeEach(() => {
   // Keep the resize handle away from user-event's default pointer (0, 0).
