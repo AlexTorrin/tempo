@@ -15,10 +15,21 @@ Follow LINUX.md once online. The pnpm install policy allows esbuild and leaves L
 
 ## Required regressions
 
+### 05A.2 structural features
+
+Run `cargo test --locked -p chess-knowledge --test structure -- --nocapture`.
+In the mirrored fixtures, e2e4 and e7e5 remove immediate king cover,
+increase geometric center control on d5 and d4 from zero to one and
+flag d3 and d6 as strategically weak. Check that adjacent pawn support
+prevents the weak-square and backward-pawn labels and that opposing
+pawn control excludes contested space. The mirrored b-file captures
+split one island into two, open the b-file and leave isolated doubled
+passers on the a-file. See ADR 0036 for the exact definitions.
+
 ### 05A.1 board facts
 
 Run `cargo test --locked -p chess-knowledge -- --nocapture`. After
-`1.e4 e5 2.Nf3`, inspect the `board-v1` attack from f3 to e5 with
+`1.e4 e5 2.Nf3`, inspect the attack from f3 to e5 with
 geometric confidence and eight black pawns. In the two `Bxc3+` cases
 the white knight on e2 defends c3. With the black rook on e8, `Nxc3`
 is illegal; moving the rook to f8 permits the recapture. Also check

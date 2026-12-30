@@ -2,7 +2,10 @@
 use chess_core::{ChessError, GameLine, MoveNotation, PositionSnapshot};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const EXTRACTOR_VERSION: &str = "board-v1";
+mod structure;
+pub use structure::Structure;
+
+pub const EXTRACTOR_VERSION: &str = "board-v2";
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Side {
@@ -46,12 +49,16 @@ pub enum Key {
         square: String,
     },
     Mobility(Side),
+    Structure {
+        side: Side,
+        feature: Structure,
+    },
 }
 
 impl Key {
     pub fn affected_side(&self) -> Side {
         match *self {
-            Self::Mobility(side) => side,
+            Self::Mobility(side) | Self::Structure { side, .. } => side,
             Self::Material(piece)
             | Self::Occupies { piece, .. }
             | Self::Attacks { piece, .. }
@@ -59,9 +66,21 @@ impl Key {
             | Self::LegalCapture { piece, .. } => Side::of(piece),
         }
     }
+
+    pub fn confidence(&self) -> Confidence {
+        match self {
+            Self::LegalCapture { .. } | Self::Mobility(_) => Confidence::Legal,
+            Self::Structure {
+                feature: Structure::Backward(_) | Structure::WeakSquare(_) | Structure::Space(_),
+                ..
+            } => Confidence::Strategic,
+            _ => Confidence::Geometric,
+        }
+    }
 }
 
-/// Counts for material and mobility, 1 for present relations.
+/// Counts for material, mobility, pawn islands and center attackers;
+/// 1 for present relations.
 /// Mobility and legal captures are observed only for the side to move.
 #[derive(Debug)]
 pub struct Features {
@@ -111,6 +130,7 @@ fn features(line: &GameLine) -> Features {
             }
         }
     }
+    structure::extend(&placements, &mut values);
     let (mobility, captures) = line.mobility_and_captures();
     let turn = if position.white_to_move() {
         Side::White
@@ -145,6 +165,7 @@ pub struct FactId {
 pub enum Confidence {
     Geometric,
     Legal,
+    Strategic,
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -178,10 +199,6 @@ pub fn compare(node_id: u64, root: &GameLine, uci: &str) -> Result<Comparison, C
         let old = before.values.get(key).copied();
         let new = after.values.get(key).copied();
         if old != new {
-            let confidence = match key {
-                Key::LegalCapture { .. } | Key::Mobility(_) => Confidence::Legal,
-                _ => Confidence::Geometric,
-            };
             changes.push(Change {
                 id: FactId {
                     extractor_version: EXTRACTOR_VERSION,
@@ -191,7 +208,7 @@ pub fn compare(node_id: u64, root: &GameLine, uci: &str) -> Result<Comparison, C
                 },
                 before: old,
                 after: new,
-                confidence,
+                confidence: key.confidence(),
             });
         }
     }
