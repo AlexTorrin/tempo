@@ -1,6 +1,33 @@
 import { expect, test } from "@playwright/test";
 import { installDefaultBridge } from "./fixtures/default";
 
+test("the board ships Maple locally with a checkerboard fallback", async ({
+  page,
+}) => {
+  await page.addInitScript(installDefaultBridge);
+  await page.goto("/");
+  const board = page.locator("cg-board");
+  const size = await board.evaluate(async (element) => {
+    const background = getComputedStyle(element).backgroundImage;
+    const url = background.match(/^url\("(.+?)"\)/)?.[1];
+    if (!url || new URL(url).origin !== location.origin)
+      throw new Error("Missing local board texture");
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  });
+  expect(size).toEqual([800, 800]);
+  await page.route("**/maple-*.jpg", (route) => route.abort());
+  const failed = page.waitForEvent("requestfailed", (request) =>
+    request.url().includes("/maple-"),
+  );
+  await page.reload();
+  await failed;
+  await expect(board).toHaveCSS("background-image", /conic-gradient/);
+  await expect(board.locator("piece:visible")).toHaveCount(32);
+});
+
 test("the starting board loads all twelve local Merida pieces", async ({
   page,
 }) => {

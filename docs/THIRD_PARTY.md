@@ -1,5 +1,16 @@
 # Third-party distribution notes
 
+## Maple board
+
+`apps/desktop/src/features/board/maple.jpg` is the unchanged 800×800
+[Maple board](https://github.com/lichess-org/lila/blob/f41f891321947a8f717d43efa72fa932d3f0fa98/public/images/board/maple.jpg)
+by the lila authors and pirouetti. The upstream
+[license table](https://github.com/lichess-org/lila/blob/f41f891321947a8f717d43efa72fa932d3f0fa98/COPYING.md)
+lists `public/images/board` under **AGPL-3.0-or-later**. Vite ships the
+JPEG locally with `third-party/lichess-maple-{NOTICE,LICENSE}.txt`. Retain
+the original asset, attribution and license. Include the board in the
+distribution review before any release.
+
 ## Merida
 
 The owner requested the exact artwork in the board reference. The twelve

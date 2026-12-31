@@ -1,0 +1,4 @@
+Maple chessboard by the lila authors and pirouetti.
+Source: https://github.com/lichess-org/lila/blob/f41f891321947a8f717d43efa72fa932d3f0fa98/public/images/board/maple.jpg
+License: GNU Affero General Public License, version 3 or later (AGPL-3.0-or-later).
+See lichess-maple-LICENSE.txt. The original JPEG is distributed unchanged.
