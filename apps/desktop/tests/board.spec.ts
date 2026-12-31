@@ -1,6 +1,53 @@
 import { expect, test } from "@playwright/test";
 import { installWorkspaceBridge } from "./fixtures/workspace";
 
+test("right mouse marks survive panel updates and clear independently from coach arrows", async ({
+  page,
+}) => {
+  await page.addInitScript(installWorkspaceBridge);
+  await page.goto("/");
+  await page.getByText("Открыть #1", { exact: true }).click();
+  const surface = page.locator("cg-board");
+  await surface.scrollIntoViewIfNeeded();
+  const box = await surface.boundingBox();
+  if (!box) throw new Error("Missing board");
+  const point = (file: number, rank: number) => ({
+    x: (box.width * (file - 0.5)) / 8,
+    y: (box.height * (8.5 - rank)) / 8,
+  });
+  const circles = page.locator('.cg-shapes circle[stroke="#15781B"]');
+  const arrows = page.locator('.cg-shapes line[stroke="#15781B"]');
+  const click = () => surface.click({ button: "right", position: point(4, 4) });
+  await click();
+  await expect(circles).toHaveCount(1);
+  await click();
+  await expect(circles).toHaveCount(0);
+  await click();
+  const start = point(2, 1);
+  const end = point(3, 3);
+  await page.mouse.move(box.x + start.x, box.y + start.y);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(box.x + end.x, box.y + end.y, { steps: 5 });
+  await expect(arrows).toHaveCount(1);
+  await page.mouse.up({ button: "right" });
+  await expect(circles).toHaveCount(1);
+  await page.getByText("Покажи проверенный вариант", { exact: true }).click();
+  const coach = page.locator('.cg-shapes line[stroke="#294477"]');
+  await expect(coach).toHaveCount(1);
+  await expect(arrows).toHaveCount(1);
+  await expect(circles).toHaveCount(1);
+  await surface.click({ position: point(5, 2) });
+  await expect(arrows).toHaveCount(0);
+  await expect(circles).toHaveCount(0);
+  await expect(coach).toHaveCount(1);
+  await surface.click({ position: point(5, 4) });
+  await expect(page.locator(".move-list [aria-current]")).toContainText("e4");
+  await click();
+  await expect(circles).toHaveCount(1);
+  await page.getByRole("region", { name: "Доска партии" }).press("Home");
+  await expect(circles).toHaveCount(0);
+});
+
 test("coach overlay keeps mouse and UCI moves playable at 360 px", async ({
   page,
 }) => {

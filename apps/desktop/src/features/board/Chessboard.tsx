@@ -58,6 +58,40 @@ function destinations(legal: string[]): Dests {
   return dests;
 }
 
+type Ground = ReturnType<typeof Chessground>;
+
+function userMarks(api: Ground, changed: boolean, disabled: boolean) {
+  const { drawable } = api.state;
+  if (changed || disabled) drawable.current = undefined;
+  // Chessground clears drawings on every FEN update, even for the same position.
+  return { enabled: !disabled, shapes: changed ? [] : drawable.shapes };
+}
+
+function drawingEvents(api: Ground) {
+  const { drawable } = api.state;
+  function finish(event: MouseEvent) {
+    const drawing = drawable.current;
+    if (!drawing) return;
+    // Chessground samples the pointer on animation frames. A quick click
+    // can finish before the first frame; use the actual release square.
+    const square = api.getKeyAtDomPos([event.clientX, event.clientY]);
+    drawing.mouseSq = square;
+    drawing.dest = square === drawing.orig ? undefined : square;
+  }
+  function cancel() {
+    if (!drawable.current) return;
+    drawable.current = undefined;
+    api.state.dom.redraw();
+  }
+  document.addEventListener("mouseup", finish, true);
+  window.addEventListener("blur", cancel);
+  return () => {
+    document.removeEventListener("mouseup", finish, true);
+    window.removeEventListener("blur", cancel);
+    cancel();
+  };
+}
+
 export function Chessboard({
   view,
   disabled,
@@ -72,7 +106,8 @@ export function Chessboard({
   last?: string;
 }) {
   const element = useRef<HTMLDivElement>(null);
-  const ground = useRef<ReturnType<typeof Chessground> | null>(null);
+  const ground = useRef<Ground | null>(null);
+  const drawingPosition = useRef("");
   useLayoutEffect(() => {
     if (!element.current) return;
     const api = Chessground(element.current, {
@@ -80,8 +115,10 @@ export function Chessboard({
       premovable: { enabled: false },
       predroppable: { enabled: false },
       drawable: {
-        enabled: false,
+        enabled: true,
         visible: true,
+        defaultSnapToValidMove: false,
+        eraseOnMovablePieceClick: true,
       },
       disableContextMenu: true,
     });
@@ -104,8 +141,10 @@ export function Chessboard({
         },
       },
     });
+    const disposeDrawing = drawingEvents(api);
     ground.current = api;
     return () => {
+      disposeDrawing();
       ground.current = null;
       api.destroy();
     };
@@ -113,6 +152,9 @@ export function Chessboard({
   useLayoutEffect(() => {
     const api = ground.current;
     if (!api) return;
+    const identity = `${view.record}:${view.node}:${view.fen}`;
+    const changed = drawingPosition.current !== identity;
+    drawingPosition.current = identity;
     const color = view.white ? "white" : "black";
     const position: Config = {
       fen: view.fen,
@@ -146,6 +188,7 @@ export function Chessboard({
         },
       },
       drawable: {
+        ...userMarks(api, changed, disabled),
         autoShapes: arrows.map((arrow, index) => ({
           orig: arrow.slice(0, 2) as Key,
           dest: arrow.slice(2, 4) as Key,
