@@ -21,27 +21,41 @@
       0 0 / 25% 25%;
   background-blend-mode: soft-light;
 }
-.board-surface piece {
-  background-image: url("./pieces.svg?no-inline");
-  background-size: 600% 200%;
+.board-surface piece.white.pawn {
+  background-image: url("./merida/wP.svg?no-inline");
 }
-.board-surface piece.black {
-  background-position-y: 100%;
+.board-surface piece.white.knight {
+  background-image: url("./merida/wN.svg?no-inline");
 }
-.board-surface piece.knight {
-  background-position-x: 20%;
+.board-surface piece.white.bishop {
+  background-image: url("./merida/wB.svg?no-inline");
 }
-.board-surface piece.bishop {
-  background-position-x: 40%;
+.board-surface piece.white.rook {
+  background-image: url("./merida/wR.svg?no-inline");
 }
-.board-surface piece.rook {
-  background-position-x: 60%;
+.board-surface piece.white.queen {
+  background-image: url("./merida/wQ.svg?no-inline");
 }
-.board-surface piece.queen {
-  background-position-x: 80%;
+.board-surface piece.white.king {
+  background-image: url("./merida/wK.svg?no-inline");
 }
-.board-surface piece.king {
-  background-position-x: 100%;
+.board-surface piece.black.pawn {
+  background-image: url("./merida/bP.svg?no-inline");
+}
+.board-surface piece.black.knight {
+  background-image: url("./merida/bN.svg?no-inline");
+}
+.board-surface piece.black.bishop {
+  background-image: url("./merida/bB.svg?no-inline");
+}
+.board-surface piece.black.rook {
+  background-image: url("./merida/bR.svg?no-inline");
+}
+.board-surface piece.black.queen {
+  background-image: url("./merida/bQ.svg?no-inline");
+}
+.board-surface piece.black.king {
+  background-image: url("./merida/bK.svg?no-inline");
 }
 .board-surface square.last-move {
   background: #d7ec004d;

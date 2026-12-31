@@ -1,0 +1,4 @@
+Merida chess pieces by Armando Hernandez Marroquin
+Source: https://github.com/lichess-org/lila/tree/f41f891321947a8f717d43efa72fa932d3f0fa98/public/piece/merida
+License: GNU General Public License, version 2 or later (GPL-2.0-or-later).
+See merida-LICENSE.txt. The twelve SVG files are distributed unchanged.

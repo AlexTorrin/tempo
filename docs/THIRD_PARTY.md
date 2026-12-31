@@ -1,5 +1,16 @@
 # Third-party distribution notes
 
+## Merida
+
+The owner requested the exact artwork in the board reference. The twelve
+unmodified SVGs in `apps/desktop/src/features/board/merida` are by Armando
+Hernandez Marroquin, licensed **GPL-2.0-or-later** per the pinned
+[Lichess notice](https://github.com/lichess-org/lila/blob/f41f891321947a8f717d43efa72fa932d3f0fa98/COPYING.md).
+The [source directory](https://github.com/lichess-org/lila/tree/f41f891321947a8f717d43efa72fa932d3f0fa98/public/piece/merida)
+contains the same files. Vite ships the SVGs as individual assets and copies
+`third-party/merida-{NOTICE,LICENSE}.txt` from the desktop public directory.
+Keep both files and the SVG sources with releases.
+
 ## Chessground
 
 - Package: `@lichess-org/chessground`, exactly `10.5.0`, pinned with integrity in pnpm-lock.yaml.
@@ -11,7 +22,7 @@
 - Full license: `node_modules/@lichess-org/chessground/LICENSE`. The npm archive also
   includes `src/*.ts`. The Vite build emits
   `third-party/chessground-LICENSE.txt` and `third-party/chessground-NOTICE.txt`
-  alongside bundled assets. No upstream piece artwork is used.
+  alongside bundled assets. The Merida artwork is licensed separately above.
 - This replaces the deprecated unscoped `chessground` package. Re-review before
   upgrading or replacing it; this approval does not cover another package.
 

@@ -1,6 +1,47 @@
 import { expect, test } from "@playwright/test";
 import { installDefaultBridge } from "./fixtures/default";
 
+test("the starting board loads all twelve local Merida pieces", async ({
+  page,
+}) => {
+  await page.addInitScript(installDefaultBridge);
+  await page.goto("/");
+  const pieces = page.locator("cg-board piece:visible");
+  await expect(pieces).toHaveCount(32);
+  const assets = await pieces.evaluateAll(async (nodes) => {
+    const roles = {
+      pawn: "P",
+      knight: "N",
+      bishop: "B",
+      rook: "R",
+      queen: "Q",
+      king: "K",
+    };
+    const urls = new Map<string, string>();
+    for (const piece of nodes) {
+      const color = piece.classList.contains("white") ? "w" : "b";
+      const role = Object.entries(roles).find(([name]) =>
+        piece.classList.contains(name),
+      );
+      const url =
+        getComputedStyle(piece).backgroundImage.match(/^url\("(.+)"\)$/)?.[1];
+      if (!role || !url || new URL(url).origin !== location.origin)
+        throw new Error("Missing local piece");
+      urls.set(color + role[1], url);
+    }
+    return Promise.all(
+      Array.from(urls, async ([key, url]) => {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        return { key, path: new URL(url).pathname };
+      }),
+    );
+  });
+  expect(assets).toHaveLength(12);
+  for (const { key, path } of assets) expect(path).toContain(`/${key}-`);
+});
+
 test("default board mouse, UCI, save, selection and discarded reload at 360 px", async ({
   page,
 }) => {
