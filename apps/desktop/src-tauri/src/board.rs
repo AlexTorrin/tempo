@@ -112,6 +112,7 @@ pub struct WorkspaceView {
     white: bool,
     legal: Vec<String>,
     path: Vec<WorkspaceStep>,
+    variations: Option<Vec<(String, WorkspaceStep, String)>>,
     children: Vec<WorkspaceStep>,
     comments: String,
 }
@@ -152,6 +153,12 @@ pub fn reply(state: BoardState) -> WorkspaceReply {
                 white: v.position.white,
                 legal: v.position.legal.into_iter().map(|m| m.uci).collect(),
                 path: v.path.into_iter().map(step).collect(),
+                variations: v.variations.map(|edges| {
+                    edges
+                        .into_iter()
+                        .map(|(parent, child, uci)| (parent.key(), step(child), uci))
+                        .collect()
+                }),
                 children: v.children.into_iter().map(step).collect(),
                 comments: v.comments,
             })
@@ -184,6 +191,12 @@ fn temporary(v: game_library::TemporaryView, revision: i64) -> WorkspaceView {
         white: v.position.white,
         legal: v.position.legal.into_iter().map(|m| m.uci).collect(),
         path: v.path.into_iter().map(step).collect(),
+        variations: v.variations.map(|edges| {
+            edges
+                .into_iter()
+                .map(|(parent, child, uci)| (format!("t:{parent}"), step(child), uci))
+                .collect()
+        }),
         children: v.children.into_iter().map(step).collect(),
         comments: String::new(),
     }

@@ -209,6 +209,13 @@ redesign or mark usability problems fixed; implement agreed fixes in separate
 scoped tasks. If owner observation is unavailable, record that blocker and
 leave this ID open rather than declaring success from screenshots or tests.
 
+### UX.3.1 · Board continuity and notation
+
+Owner-requested first fix: keep the board mounted across moves, follow the
+supplied board reference, draw verified engine and coach arrows, and keep
+alternate continuations visible. See ADR 0052 for scope, limits and checks.
+This does not close the remaining owner observation work in UX.3.
+
 ## 07 · Personal practice
 Generate drills from verified personal mistakes. Add defense, conversion and opening drills, play-out against engine and FSRS scheduling. Persist due dates and prevent duplicate attempts.
 

@@ -13,10 +13,9 @@
   --accent-foreground: #11583f;
   --ring: #097653;
   --destructive: #ae2e30;
-  --board-light: #eee2c9;
-  --board-dark: #849b79;
-  --board-piece-white: #fff;
-  --board-piece-black: #111;
+  --board-light: #e0c49c;
+  --board-dark: #a56332;
+  --board-current: #246dac;
   --grade-best: #177045;
   --grade-blunder: #b53725;
 }
@@ -31,10 +30,9 @@
   --accent-foreground: #a4efd0;
   --ring: #76dbb3;
   --destructive: #ff9696;
-  --board-light: #bfb699;
-  --board-dark: #577050;
-  --board-piece-white: #fff;
-  --board-piece-black: #111;
+  --board-light: #d7b98d;
+  --board-dark: #9c5b2c;
+  --board-current: #246dac;
   --grade-best: #8bd5ac;
   --grade-blunder: #ff937c;
 }
@@ -134,7 +132,7 @@ main {
   padding: clamp(16px, 4vw, 36px);
 }
 .games:has(.opened) {
-  width: min(100%, 1120px);
+  width: min(100%, 1348px);
   padding: 12px;
 }
 .opened {
@@ -207,11 +205,12 @@ main {
   flex: none;
 }
 .opened .board-column {
-  width: min(100%, 520px);
+  width: min(100%, clamp(360px, 100dvh - 196px, 920px));
   justify-self: center;
   min-width: 0;
 }
 .opened .board-column .board-surface {
+  width: 100%;
   margin-top: 8px;
 }
 .board-column .position-fen {
@@ -225,7 +224,7 @@ main {
 }
 .evaluation {
   display: block;
-  width: min(100%, 520px);
+  width: 100%;
   margin: 0 auto;
   padding: 8px;
   border-radius: 8px;
@@ -380,22 +379,54 @@ main {
   padding: 0;
   font-variant-numeric: tabular-nums;
 }
-.move-list ol ol {
-  margin-inline-start: 16px;
-  padding-inline-start: 8px;
-  border-inline-start: 2px solid var(--border);
+.move-list .notation {
+  display: grid;
+  grid-template-columns: minmax(36px, auto) 1fr 1fr;
+}
+.notation li {
+  display: contents;
+}
+.notation .turn {
+  grid-column: 1;
+  padding: 6px 4px;
+  font-size: 13px;
+  text-align: center;
+  color: var(--muted);
+  background: var(--background);
+}
+.notation .opening {
+  grid-column: 2;
+}
+.notation .reply {
+  grid-column: 3;
+}
+.notation .variation > div {
+  margin-inline-start: inherit;
+  border-inline-start: 2px solid var(--muted);
+  background: var(--background);
+  font-size: 13px;
 }
 .move-list button {
   width: 100%;
   text-align: start;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 5px 8px;
+  border-radius: 0;
+  flex-wrap: wrap;
   overflow-wrap: anywhere;
 }
 .move-list button[aria-current="step"] {
   font-weight: 700;
-  box-shadow: inset 4px 0 var(--ring);
+  background: var(--board-current);
+  color: white;
 }
-.move-list .hypothesis-move {
-  border: 1px dashed var(--muted);
+.move-list .hypothesis-move small {
+  font-size: 11px;
+  border-bottom: 1px dashed currentColor;
+}
+.games .move-list button:disabled {
+  opacity: 1;
 }
 .workspace [role="log"] p:nth-child(odd) {
   color: var(--muted);

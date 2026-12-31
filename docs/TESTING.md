@@ -1,5 +1,23 @@
 # Quality gates
 
+## UX.3.1 · Board continuity and variations
+
+Run `cargo test --locked -p adapters --test workspace -p game-library --test temporary`,
+`pnpm exec vitest run apps/desktop/tests/{board,default-board}.test.tsx`,
+`pnpm build` and `pnpm exec playwright test board.spec.ts` after sourcing
+`.local/env`. The default-board browser fixture retains a reference to the
+original `cg-board` through e4, Home, rejected e2e5 and c4. Chessground
+reuses hidden highlight squares, so count visible squares only.
+
+Manual comparison: import `1. e4 e5 2. Nf3 Nc6 (2... Nf6) *`, select Nc6
+and run five Stockfish variations. Compare inside coordinates, b8/c6
+highlights and arrow endpoints against the returned lines. Switch between
+Nc6 and Nf6 without returning to Nf3; both replies should stay available.
+Check the board stays in place during each successful selection. Request a
+verified coach line on a supported position, then dismiss with Escape.
+Verify both orientations and repeat with a short window. Record owner
+feedback separately from the automated and developer checks.
+
 ## UX.2.5.2 · Desktop default board and explicit save
 
 Owning modules: desktop `pages/games` and generated board/library IPC;

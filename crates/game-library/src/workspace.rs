@@ -120,6 +120,8 @@ pub struct BoardView {
     pub black: bool,
     pub position: BoardPosition,
     pub path: Vec<BoardStep>,
+    /// Ordered (parent, move, UCI) edges for compact history. None for large trees.
+    pub variations: Option<Vec<(NodeRef, BoardStep, String)>>,
     pub children: Vec<BoardStep>,
     pub comments: String,
 }

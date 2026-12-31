@@ -9,53 +9,83 @@
   height: 100%;
 }
 .board-surface cg-board {
-  background: conic-gradient(
-      var(--board-dark) 25%,
-      var(--board-light) 0 50%,
-      var(--board-dark) 0 75%,
-      var(--board-light) 0
-    )
-    0 0 / 25% 25%;
+  border-radius: 6px;
+  background:
+    url("./grain.svg?no-inline") center / cover,
+    conic-gradient(
+        var(--board-dark) 25%,
+        var(--board-light) 0 50%,
+        var(--board-dark) 0 75%,
+        var(--board-light) 0
+      )
+      0 0 / 25% 25%;
+  background-blend-mode: soft-light;
 }
-.board-surface piece::before {
-  display: block;
-  text-align: center;
-  font-family: "DejaVu Sans", "Arial Unicode MS", sans-serif;
-  font-size: calc(100cqw / 9);
-  line-height: 1.1;
-}
-.board-surface piece.white {
-  color: var(--board-piece-white);
-  text-shadow: 0 1px 2px var(--board-piece-black);
+.board-surface piece {
+  background-image: url("./pieces.svg?no-inline");
+  background-size: 600% 200%;
 }
 .board-surface piece.black {
-  color: var(--board-piece-black);
-  text-shadow: 0 1px 1px var(--board-piece-white);
+  background-position-y: 100%;
 }
-.board-surface piece.pawn::before {
-  content: "♟";
+.board-surface piece.knight {
+  background-position-x: 20%;
 }
-.board-surface piece.knight::before {
-  content: "♞";
+.board-surface piece.bishop {
+  background-position-x: 40%;
 }
-.board-surface piece.bishop::before {
-  content: "♝";
+.board-surface piece.rook {
+  background-position-x: 60%;
 }
-.board-surface piece.rook::before {
-  content: "♜";
+.board-surface piece.queen {
+  background-position-x: 80%;
 }
-.board-surface piece.queen::before {
-  content: "♛";
+.board-surface piece.king {
+  background-position-x: 100%;
 }
-.board-surface piece.king::before {
-  content: "♚";
+.board-surface square.last-move {
+  background: #d7ec004d;
 }
-.board-surface cg-board square.selected,
-.board-surface cg-board square.move-dest {
-  background: var(--ring);
-  opacity: 0.45;
+.board-surface square.selected {
+  background: #24673480;
+}
+.board-surface square.move-dest {
+  background: radial-gradient(#133c2580 20%, transparent 22%);
+}
+.board-surface square.move-dest.oc {
+  background: radial-gradient(transparent 58%, #133c2580 60%);
+}
+.board-surface square.move-dest:hover {
+  background: #133c2566;
 }
 .board-surface coords {
-  color: var(--foreground);
-  font-size: 10px;
+  font:
+    700 clamp(9px, 1.65cqw, 16px)/1 system-ui,
+    sans-serif;
+  opacity: 1;
+  color: #693712;
+  z-index: 3;
+}
+.board-surface coords.ranks {
+  inset: 0 0 auto auto;
+  text-align: right;
+}
+.board-surface coords.files {
+  inset: auto auto 0 0;
+  height: auto;
+  text-align: left;
+  text-transform: lowercase;
+}
+.board-surface coords.ranks coord {
+  transform: none;
+  padding: 2px 2px 0 0;
+}
+.board-surface coords.files coord {
+  padding: 0 0 2px 2px;
+}
+.board-surface coords:not(.black).ranks coord:nth-child(even),
+.board-surface coords.black.ranks coord:nth-child(odd),
+.board-surface coords:not(.black).files coord:nth-child(odd),
+.board-surface coords.black.files coord:nth-child(even) {
+  color: #fff0cf;
 }

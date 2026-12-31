@@ -16,6 +16,7 @@ export const rootView: WorkspaceView = {
   white: true,
   legal: ["e2e4", "d2d4", "c2c4"],
   path: [{ node: "s:1", san: null, ply: 0, hypothesis: false }],
+  variations: null,
   children: [
     { node: "s:2", san: "e4", ply: 1, hypothesis: false },
     { node: "s:3", san: "d4", ply: 1, hypothesis: false },

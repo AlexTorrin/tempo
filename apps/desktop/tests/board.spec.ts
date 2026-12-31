@@ -73,7 +73,7 @@ test("rail restores its split, stacks in order and keeps the opened position acr
   const saved = await split.getAttribute("aria-valuenow");
   await page.reload();
   await expect(split).toHaveAttribute("aria-valuenow", saved!);
-  await moves.getByText(/1 · d4/).click();
+  await moves.getByRole("button", { name: /1 · d4/ }).click();
   await page.getByText("Перевернуть доску", { exact: true }).click();
   const engine = page.getByRole("button", { name: "Выбрать Stockfish" });
   await expect(engine).toBeHidden();
@@ -156,7 +156,7 @@ test("keyboard jumps after a chart sample and before a critical move", async ({
   const current = page
     .getByRole("region", { name: "Ходы", exact: true })
     .locator('[aria-current="step"]');
-  await expect(current).toHaveText("1 · e4 · Из PGN");
+  await expect(current).toHaveAccessibleName("1 · e4 · Из PGN");
   await load.press("Enter");
   await page.getByRole("button", { name: /e2e4 · Ошибка/ }).press("Enter");
   await expect(current).toHaveText("Начальная позиция");
@@ -191,13 +191,13 @@ test("Chessground click, keyboard branch/undo, flip and restart restoration", as
   await surface.click({
     position: { x: (box.width * 4.5) / 8, y: (box.height * 4.5) / 8 },
   });
-  await expect(current).toHaveText("1 · e4 · Из PGN");
+  await expect(current).toHaveAccessibleName("1 · e4 · Из PGN");
   await board.focus();
   await page.keyboard.press("ArrowLeft");
   await board
     .getByRole("button", { name: "1 · d4 · Из PGN", exact: true })
     .press("Enter");
-  await expect(current).toHaveText("1 · d4 · Из PGN");
+  await expect(current).toHaveAccessibleName("1 · d4 · Из PGN");
   await board.focus();
   await page.keyboard.press("Home");
   await board.getByLabel(/Ход в UCI/).fill("e2e5");
@@ -209,11 +209,11 @@ test("Chessground click, keyboard branch/undo, flip and restart restoration", as
   await board
     .getByRole("button", { name: "Сделать пробный ход" })
     .press("Enter");
-  await expect(current).toHaveText("1 · c4 · Гипотеза");
+  await expect(current).toHaveAccessibleName("1 · c4 · Гипотеза");
   await board.getByRole("button", { name: "Перевернуть доску" }).click();
   await expect(board.getByText(/Чёрные снизу/)).toBeVisible();
   await page.reload();
-  await expect(current).toHaveText("1 · c4 · Гипотеза");
+  await expect(current).toHaveAccessibleName("1 · c4 · Гипотеза");
   await expect(board.getByText(/Чёрные снизу/)).toBeVisible();
   await expect(board.getByLabel("Текущая FEN")).toContainText("2P5");
   await expect(

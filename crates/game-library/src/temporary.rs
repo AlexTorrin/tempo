@@ -36,6 +36,7 @@ pub struct TemporaryView {
     pub black: bool,
     pub position: BoardPosition,
     pub path: Vec<TemporaryStep>,
+    pub variations: Option<Vec<(usize, TemporaryStep, String)>>,
     pub children: Vec<TemporaryStep>,
 }
 
@@ -110,6 +111,20 @@ impl TemporaryBoard {
                 legal: current.position.legal_moves(),
             },
             path,
+            variations: (self.nodes.len() <= 2049).then(|| {
+                self.nodes
+                    .iter()
+                    .enumerate()
+                    .skip(1)
+                    .filter_map(|(id, node)| {
+                        Some((
+                            node.parent?,
+                            self.step(id),
+                            node.played.as_ref()?.uci.clone(),
+                        ))
+                    })
+                    .collect()
+            }),
             children: current.children.iter().map(|&id| self.step(id)).collect(),
         }
     }

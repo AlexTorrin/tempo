@@ -114,6 +114,24 @@ function Source({ view, act }: { view: WorkspaceView; act: Model["act"] }) {
   );
 }
 
+function markings(
+  view: WorkspaceView,
+  lesson: boolean,
+  result: EngineResult | null,
+  arrow?: string,
+) {
+  const lines =
+    result && typeof result === "object" && "Complete" in result
+      ? result.Complete.lines.flatMap(({ moves }) => moves.slice(0, 1))
+      : [];
+  return {
+    arrows: arrow ? [arrow] : lines,
+    last: lesson
+      ? undefined
+      : view.variations?.find(([, step]) => step.node === view.node)?.[2],
+  };
+}
+
 function Position({
   view,
   disabled,
@@ -133,6 +151,10 @@ function Position({
 }) {
   const [uci, setUci] = useState("");
   const [promotion, setPromotion] = useState<string[]>([]);
+  useLayoutEffect(() => {
+    setUci("");
+    setPromotion([]);
+  }, [view.revision]);
   function move(pair: string) {
     const choices = view.legal.filter((uci) => uci.startsWith(pair));
     if (choices.length > 1) setPromotion(choices);
@@ -144,7 +166,7 @@ function Position({
         view={view}
         disabled={disabled || promotion.length > 0}
         onMove={move}
-        arrow={arrow}
+        {...markings(view, lesson, result, arrow)}
       />
       {!lesson && <Evaluation result={result} />}
       {overlay}
@@ -346,7 +368,6 @@ function CurrentPosition({
             : text.importedLine}
       </p>
       <Position
-        key={view.revision}
         result={preview ? null : result}
         view={view}
         disabled={disabled}
@@ -480,7 +501,11 @@ export function Board({
             {state.notice !== "Ready" && (
               <p role="alert">{notices[state.notice]}</p>
             )}
-            {pending && <p role="status">{text.loading}</p>}
+            {pending && (
+              <p className="sr-only" role="status">
+                {text.loading}
+              </p>
+            )}
             {unavailable && (
               <div>
                 <p role="alert">{text.boardUnavailable}</p>

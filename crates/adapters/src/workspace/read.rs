@@ -145,6 +145,53 @@ pub(super) async fn children(
     Ok(children)
 }
 
+type Edge = (NodeRef, BoardStep, String);
+
+async fn variations(db: &mut Db, record: i64) -> Result<Option<Vec<Edge>>, Error> {
+    type Row = (
+        bool,
+        i64,
+        Option<i64>,
+        Option<i64>,
+        String,
+        i64,
+        String,
+        i64,
+    );
+    let rows: Vec<Row> = query_as(
+        "SELECT 0 AS trial,id,parent,NULL,san,ply,uci,branch FROM nodes
+         WHERE record_id=? AND parent IS NOT NULL
+         UNION ALL
+         SELECT 1,id,source_parent,review_parent,san,ply,uci,0 FROM review_nodes
+         WHERE record_id=? ORDER BY trial,branch,id LIMIT 2049",
+    )
+    .bind(record)
+    .bind(record)
+    .fetch_all(db)
+    .await?;
+    if rows.len() > 2048 {
+        return Ok(None);
+    }
+    let mut edges = Vec::with_capacity(rows.len());
+    for (trial, id, source, review, san, ply, uci, _) in rows {
+        let parent = source
+            .map(NodeRef::Source)
+            .or_else(|| review.map(NodeRef::Hypothesis))
+            .ok_or_else(corrupt)?;
+        let step = BoardStep {
+            node: if trial {
+                NodeRef::Hypothesis(id)
+            } else {
+                NodeRef::Source(id)
+            },
+            san: Some(san),
+            ply: usize::try_from(ply).map_err(|_| corrupt())?,
+        };
+        edges.push((parent, step, uci));
+    }
+    Ok(Some(edges))
+}
+
 pub(super) async fn view(db: &mut Db, cursor: &Cursor) -> Result<Option<BoardView>, Error> {
     if cursor.default_board {
         return Ok(None);
@@ -198,6 +245,7 @@ pub(super) async fn view(db: &mut Db, cursor: &Cursor) -> Result<Option<BoardVie
         black: cursor.black,
         position,
         path,
+        variations: variations(db, record).await?,
         children: children(db, record, key).await?,
         comments: current.comments,
     }))

@@ -803,6 +803,11 @@ test("engine retry keeps the budget and board, shows mate separately and clears 
     input: { revision: "1", action: { Analyze: { nodes: 20000, multipv: 2 } } },
   });
   await screen.findByText("Мат -3");
+  await vi.waitFor(() =>
+    expect(document.querySelectorAll(".board-surface svg line")).toHaveLength(
+      2,
+    ),
+  );
   screen.getByText("15 сП");
   screen.getByText(/Из кэша/);
   await user.click(screen.getByRole("button", { name: "Партии" }));
@@ -813,6 +818,11 @@ test("engine retry keeps the budget and board, shows mate separately and clears 
   await user.click(screen.getByText("Перевернуть доску"));
   await screen.findByText(/Чёрные снизу/);
   expect(screen.queryByText("Мат -3")).toBeNull();
+  await vi.waitFor(() =>
+    expect(document.querySelectorAll(".board-surface svg line")).toHaveLength(
+      0,
+    ),
+  );
   expect(screen.getByLabelText("Оценка позиции").textContent).toBe(
     "Нет оценки движка",
   );
@@ -905,7 +915,8 @@ test("one move list selects exact occurrences and labels retained hypotheses", a
     input: { board: { revision: "1", action: { Select: { node: "h:1" } } } },
   });
   const current = within(list).getByRole("button", { current: "step" });
-  expect(current.textContent).toBe("1 · c4 · Гипотеза");
+  expect(current.getAttribute("aria-label")).toBe("1 · c4 · Гипотеза");
+  expect(current.textContent).toContain("c4");
   expect(current.classList.contains("hypothesis-move")).toBe(true);
   screen.getByText(selected.fen);
   const first = within(list).getByRole("button", { name: "Начальная позиция" });

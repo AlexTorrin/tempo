@@ -46,6 +46,11 @@ export function installDefaultBridge() {
       legal: current ? [] : ["e2e4", "c2c4"],
       path: [step(first, null), ...(current ? [current] : [])],
       children: current ? [] : tree,
+      variations: tree.map((child) => [
+        first,
+        child,
+        child.san === "e4" ? "e2e4" : "c2c4",
+      ]),
       comments: "",
     };
   }

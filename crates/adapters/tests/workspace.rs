@@ -40,6 +40,13 @@ async fn board_snapshot_preserves_source_and_withholds_stale_or_corrupt_history(
     assert_eq!(source.node, Node::Source(id));
     assert!(!serde_json::to_string(&source).unwrap().contains("grant"));
     let trial = change(&db, root.revision, A::Play("c2c4".into())).await;
+    let edges = trial.variations.as_ref().unwrap();
+    assert_eq!(edges.len(), 2);
+    assert_eq!(edges[0].2, "e2e4");
+    assert_eq!(
+        (edges[1].0, edges[1].1.node, edges[1].2.as_str()),
+        (root.node, trial.node, "c2c4")
+    );
     assert_eq!(snapshot(&db, root.revision).await, Err(Error::Stale));
     let reply = snapshot(&db, trial.revision).await.unwrap();
     let NodeRef::Hypothesis(id) = trial.node else {

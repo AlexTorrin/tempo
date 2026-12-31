@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { Chessground } from "@lichess-org/chessground";
 import type { WorkspaceView } from "../../shared/ipc";
 import { text } from "../../shared/i18n";
@@ -62,54 +62,99 @@ export function Chessboard({
   view,
   disabled,
   onMove,
-  arrow,
+  arrows,
+  last,
 }: {
   view: WorkspaceView;
   disabled: boolean;
   onMove: (move: string) => void;
-  arrow?: string;
+  arrows: string[];
+  last?: string;
 }) {
   const element = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  const ground = useRef<ReturnType<typeof Chessground> | null>(null);
+  useLayoutEffect(() => {
     if (!element.current) return;
     const api = Chessground(element.current, {
-      fen: view.fen,
-      orientation: view.black ? "black" : "white",
-      turnColor: view.white ? "white" : "black",
       animation: { enabled: false },
-      viewOnly: disabled,
-      movable: {
-        free: false,
-        color: view.white ? "white" : "black",
-        dests: destinations(view.legal),
-        rookCastle: false,
-        events: {
-          after: (from, to) => {
-            // Never display an unacknowledged board, even on transport failure.
-            api.set({ fen: view.fen });
-            onMove(from + to);
-          },
-        },
-      },
       premovable: { enabled: false },
       predroppable: { enabled: false },
       drawable: {
         enabled: false,
-        visible: !!arrow,
-        autoShapes: arrow
-          ? [
-              {
-                orig: arrow.slice(0, 2) as Key,
-                dest: arrow.slice(2, 4) as Key,
-                brush: "green",
-              },
-            ]
-          : [],
+        visible: true,
       },
       disableContextMenu: true,
     });
-    return () => api.destroy();
-  }, [view, disabled, onMove, arrow]);
+    api.set({
+      drawable: {
+        brushes: {
+          ...api.state.drawable.brushes,
+          primary: {
+            key: "main",
+            color: "#294477",
+            opacity: 0.65,
+            lineWidth: 15,
+          },
+          secondary: {
+            key: "alt",
+            color: "#484032",
+            opacity: 0.38,
+            lineWidth: 13,
+          },
+        },
+      },
+    });
+    ground.current = api;
+    return () => {
+      ground.current = null;
+      api.destroy();
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const api = ground.current;
+    if (!api) return;
+    const color = view.white ? "white" : "black";
+    const position: Config = {
+      fen: view.fen,
+      turnColor: color,
+      lastMove: last
+        ? [last.slice(0, 2) as Key, last.slice(2, 4) as Key]
+        : undefined,
+    };
+    if (disabled || api.getFen() !== view.fen.split(" ")[0]) api.cancelMove();
+    if ((api.state.orientation === "black") !== view.black)
+      api.setAutoShapes([]);
+    api.set({
+      ...position,
+      orientation: view.black ? "black" : "white",
+      movable: {
+        free: false,
+        color: disabled ? undefined : color,
+        dests: disabled ? new Map() : destinations(view.legal),
+        rookCastle: false,
+        events: {
+          after: function after(from, to) {
+            // Never display an unacknowledged board, even on transport failure.
+            if (
+              api !== ground.current ||
+              api.state.movable.events.after !== after
+            )
+              return;
+            api.set(position);
+            onMove(from + to);
+          },
+        },
+      },
+      drawable: {
+        autoShapes: arrows.map((arrow, index) => ({
+          orig: arrow.slice(0, 2) as Key,
+          dest: arrow.slice(2, 4) as Key,
+          brush: index ? "secondary" : "primary",
+        })),
+      },
+    });
+    api.state.dom.redrawNow();
+  }, [view, disabled, onMove, arrows, last]);
   return (
     <div role="img" aria-label={text.chessboard} className="board-surface">
       <div ref={element} className="cg-wrap" aria-hidden="true" />

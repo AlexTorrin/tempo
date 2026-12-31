@@ -24,6 +24,12 @@ fn navigation_retains_every_branch_and_never_uses_source_ids() {
     let c5 = play(&mut board, "c7c5");
     act(&mut board, A::First);
     let d4 = play(&mut board, "d2d4");
+    let edges = d4.variations.as_ref().unwrap();
+    assert_eq!(edges.len(), 4);
+    assert_eq!(
+        (edges[2].0, edges[2].1.node, edges[2].2.as_str()),
+        (e4.node, c5.node, "c7c5")
+    );
     let pgn = board.pgn(board.revision()).unwrap();
 
     act(&mut board, A::First);

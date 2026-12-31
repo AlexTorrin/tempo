@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 200">
+  <defs>
+    <linearGradient id="ivory">
+      <stop stop-color="#dddcd8"/>
+      <stop offset=".36" stop-color="#fff"/>
+      <stop offset=".7" stop-color="#eae9e6"/>
+      <stop offset="1" stop-color="#b2b1af"/>
+    </linearGradient>
+    <g id="pawn">
+      <path d="M24 91Q16 68 39 55C25 48 30 32 41 30A12 12 0 1 1 59 30C70 32 75 48 61 55Q84 68 76 91Z"/>
+    </g>
+    <g id="knight">
+      <path d="M12 56Q9 51 24 34Q25 23 32 21L29 8L43 17Q48 7 52 11L57 16Q94 21 89 91H32Q34 73 47 62Q55 54 54 44L43 51L32 54L23 66Q16 69 12 56Z"/>
+      <path d="M57 21Q87 30 84 86H78Q81 38 57 21Z" fill="currentColor" stroke="none"/>
+      <path d="M32 36l3-4M17 55l2-3M21 65l3-8M51 47l6-8" stroke="currentColor"/>
+    </g>
+    <g id="bishop">
+      <path d="M12 88Q15 79 32 78L41 71Q18 53 35 33L50 17L65 33Q82 53 59 71L68 78Q85 79 88 88L73 91Q61 85 50 91Q39 85 27 91Z"/>
+      <circle cx="50" cy="15" r="7"/>
+      <path d="M50 35V51M42 43H58M34 61Q50 56 66 61M39 69Q50 66 61 69M27 81Q40 82 50 78Q60 82 73 81" stroke="currentColor" fill="none"/>
+    </g>
+    <g id="rook">
+      <path d="M17 91V80H24V72L30 65V38L21 30V11H33V19H44V11H56V19H67V11H79V30L70 38V65L76 72V80H83V91Z"/>
+      <path d="M23 29H77M30 38H70M30 65H70M25 73H75M21 81H79" stroke="currentColor"/>
+    </g>
+    <g id="queen">
+      <path d="M23 89Q29 73 24 58L11 24L33 47L29 19L44 45L50 16L56 45L71 19L67 47L89 24L76 58Q71 73 77 89Q50 94 23 89Z"/>
+      <path d="M25 58Q50 51 75 58M27 67Q50 61 73 67M27 76Q50 70 73 76M26 84Q50 78 74 84" stroke="currentColor" fill="none"/>
+      <circle cx="11" cy="24" r="5"/><circle cx="29" cy="19" r="5"/>
+      <circle cx="50" cy="16" r="5"/><circle cx="71" cy="19" r="5"/><circle cx="89" cy="24" r="5"/>
+    </g>
+    <g id="king">
+      <path d="M47 25V18H40V12H47V6H53V12H60V18H53V25Q64 29 62 39C85 20 101 48 76 65L74 88Q50 94 26 88L24 65C-1 48 15 20 38 39Q36 29 47 25Z"/>
+      <path d="M37 38Q46 46 50 58Q54 46 63 38M24 65Q50 55 76 65M26 74Q50 66 74 74M26 83Q50 76 74 83" fill="none" stroke="currentColor"/>
+    </g>
+    <g id="army" stroke="#1b1815" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+      <use xlink:href="#pawn"/><use xlink:href="#knight" x="100"/><use xlink:href="#bishop" x="200"/>
+      <use xlink:href="#rook" x="300"/><use xlink:href="#queen" x="400"/><use xlink:href="#king" x="500"/>
+    </g>
+  </defs>
+  <use xlink:href="#army" color="#1b1815" fill="url(#ivory)"/>
+  <use xlink:href="#army" y="100" color="#eae9e6" fill="#1b1815"/>
+</svg>

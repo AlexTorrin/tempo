@@ -19,6 +19,7 @@ test("default board mouse, UCI, save, selection and discarded reload at 360 px",
     "Нет оценки движка",
   );
   const surface = page.locator("cg-board");
+  const original = await surface.elementHandle();
   const box = await surface.boundingBox();
   if (!box) throw new Error("Missing default board");
   await surface.click({
@@ -28,15 +29,21 @@ test("default board mouse, UCI, save, selection and discarded reload at 360 px",
     position: { x: (box.width * 4.5) / 8, y: (box.height * 4.5) / 8 },
   });
   await expect(current).toContainText("e4");
+  await expect(surface.locator(".last-move:visible")).toHaveCount(2);
+  expect(await original?.evaluate((el) => el.isConnected)).toBe(true);
   await page.getByRole("region", { name: "Доска партии" }).press("Home");
   const uci = page.getByLabel(/Ход в UCI/);
   await uci.fill("e2e5");
   await uci.press("Enter");
   await expect(page.getByRole("alert")).toContainText("Нелегальный ход");
   await expect(uci).toHaveValue("e2e5");
+  await expect(surface.locator(".last-move:visible")).toHaveCount(0);
   await uci.fill("c2c4");
   await uci.press("Enter");
   await expect(current).toContainText("c4");
+  await expect(page.locator(".variation [aria-current]")).toContainText("c4");
+  await expect(page.locator(".notation")).toContainText("e4");
+  expect(await original?.evaluate((el) => el.isConnected)).toBe(true);
   await save.click();
   await expect(page.getByText(/Сохранено в библиотеке/)).toBeVisible();
   await expect(heading).toBeVisible();
