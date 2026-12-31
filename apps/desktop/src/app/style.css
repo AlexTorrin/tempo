@@ -383,7 +383,24 @@ main {
   display: grid;
   grid-template-columns: minmax(36px, auto) 1fr 1fr;
 }
-.notation li {
+.notation-heading li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-bottom: 4px;
+}
+.notation-heading h3 {
+  margin: 0;
+}
+.move-list .notation-heading button {
+  margin-left: auto;
+  width: auto;
+  padding: 4px;
+  font-size: 12px;
+  border-radius: 3px;
+}
+.notation > li {
   display: contents;
 }
 .notation .turn {
@@ -400,11 +417,53 @@ main {
 .notation .reply {
   grid-column: 3;
 }
-.notation .variation > div {
-  margin-inline-start: inherit;
-  border-inline-start: 2px solid var(--muted);
-  background: var(--background);
+.notation .gap-move {
+  padding: 4px 8px;
+  color: var(--muted);
+}
+.move-list .variation {
+  grid-column: 1 / -1;
+  padding: 2px 6px 2px 0;
+  background: color-mix(in srgb, var(--foreground) 5%, var(--card));
+  border-block: 1px solid var(--border);
+}
+.variation li {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  padding: 2px 0 2px 12px;
+}
+.variation li::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 9px;
+  height: 15px;
+  border-left: 2px solid var(--border);
+  border-bottom: 2px solid var(--border);
+}
+.variation .has-sibling::after {
+  content: "";
+  position: absolute;
+  inset: 15px auto 0 0;
+  border-left: 2px solid var(--border);
+}
+.variation-token,
+.variation .aside {
+  display: inline-flex;
+  align-items: baseline;
+  max-width: 100%;
+}
+.variation .move-number {
+  color: var(--muted);
+  font-size: 12px;
+}
+.variation .aside {
+  color: var(--muted);
+  font-style: italic;
   font-size: 13px;
+  margin-left: 2px;
 }
 .move-list button {
   width: 100%;
@@ -416,14 +475,24 @@ main {
   flex-wrap: wrap;
   overflow-wrap: anywhere;
 }
+.move-list .variation button {
+  width: auto;
+  padding: 2px 3px;
+  min-height: 24px;
+  border-radius: 3px;
+}
+.move-list .hypothesis-move {
+  text-decoration: underline dashed;
+  text-underline-offset: 3px;
+}
 .move-list button[aria-current="step"] {
   font-weight: 700;
   background: var(--board-current);
   color: white;
 }
-.move-list .hypothesis-move small {
-  font-size: 11px;
-  border-bottom: 1px dashed currentColor;
+.move-list small.hypothesis-move {
+  font-size: 12px;
+  color: var(--muted);
 }
 .games .move-list button:disabled {
   opacity: 1;

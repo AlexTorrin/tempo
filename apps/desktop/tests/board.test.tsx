@@ -918,6 +918,7 @@ test("one move list selects exact occurrences and labels retained hypotheses", a
   expect(current.getAttribute("aria-label")).toBe("1 · c4 · Гипотеза");
   expect(current.textContent).toContain("c4");
   expect(current.classList.contains("hypothesis-move")).toBe(true);
+  within(list).getByText("Гипотеза");
   screen.getByText(selected.fen);
   const first = within(list).getByRole("button", { name: "Начальная позиция" });
   first.focus();
@@ -927,6 +928,77 @@ test("one move list selects exact occurrences and labels retained hypotheses", a
   });
   expect(within(list).getByRole("list", { name: "Продолжения" })).toBeTruthy();
   within(list).getByRole("button", { name: "1 · c4 · Гипотеза" });
+});
+
+test("short alternatives stay inline and a third reply expands a single shared branch", async () => {
+  const user = userEvent.setup();
+  const edges: NonNullable<WorkspaceView["variations"]> = [];
+  function add(
+    parent: WorkspaceView["path"][number],
+    san: string,
+    uci: string,
+  ) {
+    const child = {
+      node: `s:${edges.length + 2}`,
+      san,
+      ply: parent.ply + 1,
+      hypothesis: false,
+    };
+    edges.push([parent.node, child, uci]);
+    return child;
+  }
+  const root = rootView.path[0];
+  const e4 = add(root, "e4", "e2e4");
+  const e5 = add(e4, "e5", "e7e5");
+  const nf3 = add(e5, "Nf3", "g1f3");
+  const nc6 = add(nf3, "Nc6", "b8c6");
+  add(nc6, "c3", "c2c3");
+  const d3 = add(nc6, "d3", "d2d3");
+  const b5 = add(d3, "b5", "b7b5");
+  const b3 = add(b5, "b3", "b2b3");
+  const a6 = add(b3, "a6", "a7a6");
+  const nf6 = add(b3, "Nf6", "g8f6");
+  const path = [root, e4, e5, nf3, nc6, d3, b5, b3];
+  const initial = {
+    ...rootView,
+    variations: [...edges],
+    path: [...path, a6],
+    node: a6.node,
+    fen: "r1bqkbnr/2pp1ppp/p1n5/1p2p3/4P3/1P1P1N2/P1P2PPP/RNBQKB1R w KQkq - 0 5",
+  };
+  const d6 = add(b3, "d6", "d7d6");
+  const d4 = add(d6, "d4", "d3d4");
+  add(d4, "a6", "a7a6");
+  const expanded = {
+    ...initial,
+    revision: "2",
+    variations: edges,
+    path: [...path, nf6],
+    node: nf6.node,
+    fen: "r1bqkb1r/p1pp1ppp/2n2n2/1p2p3/4P3/1P1P1N2/P1P2PPP/RNBQKB1R w KQkq - 2 5",
+  };
+  vi.mocked(invoke)
+    .mockImplementationOnce((_, args) => Promise.resolve(reply(args, initial)))
+    .mockImplementationOnce((_, args) => Promise.resolve(reply(args, expanded)))
+    .mockRejectedValueOnce(new Error("offline"));
+  render(<App />);
+  const list = await screen.findByRole("region", { name: "Ходы" });
+  const rows = () =>
+    Array.from(list.querySelectorAll(".variation li"), (li) => li.textContent);
+  expect(rows()).toEqual(["3.d3b54.b3a6(4...♘f6)"]);
+  await user.click(
+    within(list).getByRole("button", { name: "8 · Nf6 · Из PGN" }),
+  );
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: { board: { action: { Select: { node: nf6.node } } } },
+  });
+  expect(rows()).toEqual(["3.d3b54.b3", "4...a6", "4...♘f6", "4...d65.d4a6"]);
+  await user.click(
+    within(list).getByRole("button", { name: "10 · a6 · Из PGN" }),
+  );
+  expect(
+    within(list).getByRole("button", { current: "step" }).textContent,
+  ).toBe("♘f6");
 });
 
 test("failed list selection retains the acknowledged current ply without replay", async () => {
