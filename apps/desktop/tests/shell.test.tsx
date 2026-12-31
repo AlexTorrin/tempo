@@ -320,7 +320,7 @@ test("offline schedule and automatic review controls keep the queue visible on f
   await screen.findByText("Расписание сохранено.");
   respond(15, null, "SelectEngine");
   await user.click(screen.getByText("Включить авторазбор"));
-  await screen.findByText(/Сначала откройте партию/);
+  await screen.findByText(/Сначала выберите доверенную программу Stockfish/);
   screen.getByText(/Партий в очереди .*: 1/);
   respond(15, 20000, "QuickStarted");
   await user.click(screen.getByText("Включить авторазбор"));

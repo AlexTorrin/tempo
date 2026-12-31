@@ -539,26 +539,24 @@ export function Board({
           disabled={disabled}
           act={act}
           top={
-            <div
-              id="mode-analysis"
-              tabIndex={-1}
-              hidden={!analysis || view.temporary}
-            >
-              <Analysis
-                {...evidence}
-                guided={!!coach.lesson}
-                guide={(node, checkpoint) =>
-                  void coach.guide({
-                    Start: { node, checkpoint, record: view.record },
-                  })
-                }
-                revision={view.revision}
-                disabled={coach.reading}
-                jump={(node) => {
-                  act({ Select: { node } });
-                  workspace.current?.focus();
-                }}
-              />
+            <div id="mode-analysis" tabIndex={-1} hidden={!analysis}>
+              {!view.temporary && (
+                <Analysis
+                  {...evidence}
+                  guided={!!coach.lesson}
+                  guide={(node, checkpoint) =>
+                    void coach.guide({
+                      Start: { node, checkpoint, record: view.record },
+                    })
+                  }
+                  revision={view.revision}
+                  disabled={coach.reading}
+                  jump={(node) => {
+                    act({ Select: { node } });
+                    workspace.current?.focus();
+                  }}
+                />
+              )}
             </div>
           }
         >

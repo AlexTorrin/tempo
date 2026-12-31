@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { text } from "../../shared/i18n";
+import { useStockfish } from "../../features/stockfish";
 import {
   stockfish,
   type EngineResult,
@@ -65,13 +66,6 @@ function Evidence({ result }: { result: EngineResult }) {
   );
 }
 
-const limits = [
-  ["threads", text.threads, 1, 16],
-  ["hash", text.hash, 16, 512],
-  ["multipv", text.variations, 1, 8],
-  ["nodes", text.nodes, 20000, 100000000],
-] as const;
-
 function cancel(revision: string, target: string) {
   void stockfish(revision, crypto.randomUUID(), { Cancel: { target } }).catch(
     () => undefined,
@@ -88,15 +82,7 @@ interface Props {
   disabled: boolean;
 }
 export function Analysis(props: Props) {
-  const [selection, setSelection] = useState("");
-  return (
-    <Panel
-      key={props.revision}
-      {...props}
-      selection={selection}
-      select={setSelection}
-    />
-  );
+  return <Panel key={props.revision} {...props} />;
 }
 
 function Panel({
@@ -107,13 +93,12 @@ function Panel({
   jump,
   revision,
   disabled,
-  selection,
-  select,
-}: Props & { selection: string; select: (id: string) => void }) {
+}: Props) {
+  const engine = useStockfish();
+  const { ready } = engine;
   const [pending, setPending] = useState<"search" | "other" | null>(null);
   const [report, setReport] = useState<MoveReport | null>(null);
   const [reviewing, setReviewing] = useState(false);
-  const form = useRef<HTMLFormElement>(null);
   const running = useRef("");
   const locked = disabled || pending !== null;
   useEffect(
@@ -125,88 +110,47 @@ function Panel({
   );
 
   function run(pass: ReviewPass | null) {
-    if (selection && form.current?.reportValidity())
-      void submit(new FormData(form.current), pass);
-  }
-
-  function actionFor(
-    data: FormData | "Report" | undefined,
-    pass: ReviewPass | null,
-  ) {
-    if (data === "Report") return data;
-    if (!data)
-      return { Select: { english: document.documentElement.lang === "en" } };
-    return {
-      Analyze: {
-        pass,
-        selection,
-        threads: Number(data.get("threads")),
-        hash: Number(data.get("hash")),
-        nodes: Number(data.get("nodes")),
-        multipv: Number(data.get("multipv")),
-      },
-    };
+    if (ready)
+      void submit({
+        Analyze: { pass, selection: engine.selection, ...engine.budget },
+      });
   }
 
   async function submit(
-    data?: FormData | "Report",
-    pass: ReviewPass | null = null,
+    action: Extract<
+      Parameters<typeof stockfish>[2],
+      "Report" | { Analyze: unknown }
+    >,
   ) {
     if (pending || disabled) return;
-    setPending(data instanceof FormData ? "search" : "other");
-    setReviewing(data === "Report" || pass !== null);
+    setPending(action === "Report" ? "other" : "search");
+    setReviewing(action === "Report" || action.Analyze.pass !== null);
     setResult(null);
     const request = crypto.randomUUID();
     running.current = request;
-    const action = actionFor(data, pass);
     const reply = await stockfish(revision, request, action).catch(
       () => "Failed" as const,
     );
     if (running.current !== request) return;
     running.current = "";
-    if (reply === "Selected") select(request);
-    if (reply === "Reselect") select("");
+    if (reply === "Reselect") engine.select("");
     if (typeof reply === "object" && "Report" in reply) setReport(reply.Report);
     else setResult(reply);
     setPending(null);
   }
   if (guided) return null;
   return (
-    <form
-      ref={form}
-      className="engine"
-      onSubmit={(event) => {
-        event.preventDefault();
-        run(null);
-      }}
-      onChange={() => setResult(null)}
-    >
+    <section className="engine">
       <fieldset disabled={locked}>
         <legend>Stockfish</legend>
-        <button type="button" onClick={() => void submit()}>
-          {text.selectEngine}
-        </button>
-        {selection && (
-          <>
-            <div className="limits">
-              {limits.map(([name, label, value, max]) => (
-                <label key={name}>
-                  {label}
-                  <input
-                    name={name}
-                    type="number"
-                    required
-                    min={1}
-                    max={max}
-                    defaultValue={value}
-                  />
-                </label>
-              ))}
-            </div>
-            <button type="submit">
-              {result === "Failed" && !reviewing ? text.again : text.analyze}
-            </button>
-          </>
+        {ready ? (
+          <button type="button" onClick={() => run(null)}>
+            {result === "Failed" && !reviewing ? text.again : text.analyze}
+          </button>
+        ) : (
+          <button type="button" onClick={engine.openSettings}>
+            {text.configureEngine}
+          </button>
         )}
       </fieldset>
       {pending && <p role="status">{text.loading}</p>}
@@ -223,7 +167,7 @@ function Panel({
           <button type="button" onClick={() => void submit("Report")}>
             {text.loadReview}
           </button>
-          {selection && (
+          {ready && (
             <>
               <button type="button" onClick={() => run("Quick")}>
                 {text.quick}
@@ -241,10 +185,10 @@ function Panel({
             locked={locked}
             report={report}
             jump={jump}
-            refresh={selection ? (node) => run({ Refresh: { node } }) : null}
+            refresh={ready ? (node) => run({ Refresh: { node } }) : null}
           />
         )}
       </fieldset>
-    </form>
+    </section>
   );
 }

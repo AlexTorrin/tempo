@@ -181,7 +181,12 @@ impl Service {
             multipv,
         } = &input.action
         else {
-            snapshot(db, &input.revision).await?;
+            // Selecting a trusted executable needs a current workspace, but
+            // only analysis needs a saved source and replayable history.
+            let state = db.workspace(None).await.map_err(|_| EngineResult::Failed)?;
+            if state.revision.to_string() != input.revision {
+                return Err(EngineResult::Stale);
+            }
             let path = choose.await?;
             if !path.is_absolute() {
                 return Err(EngineResult::Reselect);
@@ -341,6 +346,33 @@ mod tests {
     use crate::library::handle;
     use game_library::BoardAction;
     use serde_json::json;
+
+    #[tokio::test]
+    async fn selection_on_the_default_board_checks_revision_without_granting_analysis() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Library::open(dir.path()).await.unwrap();
+        let service = Service::default();
+        let mut input = EngineInput {
+            session: "local".into(),
+            request: "choose".into(),
+            revision: "1".into(),
+            action: EngineAction::Select { english: false },
+        };
+        assert!(matches!(
+            service
+                .execute(&db, &input, async { panic!("stale prompt") })
+                .await,
+            Err(EngineResult::Stale)
+        ));
+        input.revision = "0".into();
+        assert!(matches!(
+            service
+                .execute(&db, &input, async { Err(EngineResult::Cancelled) })
+                .await,
+            Err(EngineResult::Cancelled)
+        ));
+        assert!(matches!(snapshot(&db, "0").await, Err(EngineResult::Stale)));
+    }
 
     #[tokio::test]
     async fn only_native_selection_and_current_verified_history_are_accepted() {

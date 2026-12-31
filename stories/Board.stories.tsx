@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Board } from "../apps/desktop/src/pages/games";
+import { StockfishSession } from "../apps/desktop/src/features/stockfish";
 import { idleCoach } from "./coach";
 import { rootView } from "../apps/desktop/tests/fixtures/workspace";
 import "../apps/desktop/src/app/style.css";
@@ -21,7 +22,9 @@ const meta = {
       <div className={parameters.dark ? "shell dark" : "shell"}>
         <main>
           <div className="games">
-            <Story />
+            <StockfishSession openSettings={() => undefined}>
+              <Story />
+            </StockfishSession>
           </div>
         </main>
       </div>

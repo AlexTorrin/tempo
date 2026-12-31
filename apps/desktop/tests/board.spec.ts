@@ -122,7 +122,7 @@ test("rail restores its split, stacks in order and keeps the opened position acr
   await expect(split).toHaveAttribute("aria-valuenow", saved!);
   await moves.getByRole("button", { name: /1 · d4/ }).click();
   await page.getByText("Перевернуть доску", { exact: true }).click();
-  const engine = page.getByRole("button", { name: "Выбрать Stockfish" });
+  const engine = page.getByRole("button", { name: "Настроить Stockfish" });
   await expect(engine).toBeHidden();
   await page.getByRole("button", { name: "Анализ", exact: true }).click();
   await expect(engine).toBeVisible();

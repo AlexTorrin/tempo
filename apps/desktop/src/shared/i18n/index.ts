@@ -67,7 +67,7 @@ const en = {
   InvalidSchedule: "Check the account and interval (5–1440 minutes).",
   QuickStarted: "Automatic review enabled.",
   QuickPaused: "Automatic review paused.",
-  SelectEngine: "Open a game and select a trusted Stockfish first.",
+  SelectEngine: "Select a trusted Stockfish in Settings first.",
   autoReview: "Automatic review of new games",
   quickHint:
     "Runs locally this session with Stockfish: 1 thread, 16 MiB, one line.",
@@ -138,6 +138,11 @@ const en = {
   Mistake: "Mistake",
   Blunder: "Blunder",
   selectEngine: "Select Stockfish",
+  configureEngine: "Configure Stockfish",
+  limitHint:
+    "These limits apply to manual analysis and review for this session.",
+  invalidLimits:
+    "Enter whole numbers: threads 1–16, hash 1–512 MiB, lines 1–8, nodes 1–100,000,000.",
   engineSelected: "Program selected for this session",
   analyze: "Analyze position",
   again: "Retry analysis",
@@ -367,7 +372,7 @@ const ru: Partial<typeof en> = {
   InvalidSchedule: "Проверьте аккаунт и интервал (5–1440 минут).",
   QuickStarted: "Авторазбор включён.",
   QuickPaused: "Авторазбор приостановлен.",
-  SelectEngine: "Сначала откройте партию и выберите доверенный Stockfish.",
+  SelectEngine: "Сначала выберите доверенную программу Stockfish в настройках.",
   autoReview: "Авторазбор новых партий",
   quickHint:
     "Локально до конца сеанса: Stockfish, 1 поток, 16 МиБ, один вариант.",
@@ -443,6 +448,11 @@ const ru: Partial<typeof en> = {
   Mistake: "Ошибка",
   Blunder: "Зевок",
   selectEngine: "Выбрать Stockfish",
+  configureEngine: "Настроить Stockfish",
+  limitHint:
+    "Лимиты действуют до конца сеанса для анализа позиции и разбора партии по запросу.",
+  invalidLimits:
+    "Введите целые числа: потоки 1–16, хеш 1–512 МиБ, варианты 1–8, узлы 1–100 000 000.",
   engineSelected: "Программа выбрана для этого сеанса",
   analyze: "Анализировать позицию",
   again: "Повторить анализ",

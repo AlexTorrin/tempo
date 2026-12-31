@@ -66,6 +66,46 @@ function reply(
   };
 }
 
+test("Settings selects Stockfish before opening a game and retains the session on cancellation", async () => {
+  const user = userEvent.setup();
+  vi.mocked(invoke)
+    .mockImplementationOnce((_, args) =>
+      Promise.resolve(reply(args, temporary)),
+    )
+    .mockResolvedValueOnce({ version: "1", platform: "linux" })
+    .mockImplementationOnce((_, args) =>
+      Promise.resolve({
+        ...(args as { input: object }).input,
+        result: "Selected",
+      }),
+    )
+    .mockResolvedValueOnce({ version: "1", platform: "linux" })
+    .mockImplementationOnce((_, args) =>
+      Promise.resolve({
+        ...(args as { input: object }).input,
+        result: "Cancelled",
+      }),
+    );
+  render(<App />);
+  await screen.findByText("Временная доска", { selector: "h2" });
+  const settings = screen.getByRole("button", { name: "Настройки" });
+  await user.click(settings);
+  await user.click(screen.getByText("Выбрать Stockfish"));
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: { revision: "0", action: { Select: { english: false } } },
+  });
+  const threads = screen.getByLabelText("Потоки");
+  await user.clear(threads);
+  await user.type(threads, "3");
+  await user.click(screen.getByRole("button", { name: "Партии" }));
+  expect(screen.queryByText("Анализировать позицию")).toBeNull();
+  await user.click(settings);
+  expect(screen.getByLabelText<HTMLInputElement>("Потоки").value).toBe("3");
+  await user.click(screen.getByText("Выбрать Stockfish"));
+  await screen.findByText("Отменено");
+  screen.getByText("Программа выбрана для этого сеанса");
+});
+
 test("default board submits Rust-guarded input, retains an illegal draft and labels temporary hypotheses", async () => {
   const user = userEvent.setup();
   vi.mocked(invoke)

@@ -158,7 +158,7 @@ main {
   scrollbar-gutter: stable;
 }
 .rail-content .workspace,
-.rail-content form.engine {
+.rail-content .engine {
   padding: 0;
   border: none;
   margin: 0;
@@ -553,9 +553,17 @@ main {
 }
 .limits {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(124px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  margin-top: 12px;
+}
+.stockfish-settings span {
+  color: var(--muted);
+}
+.stockfish-settings [role="alert"] {
+  color: var(--destructive);
+}
+.limits input:invalid {
+  border-color: var(--destructive);
 }
 .engine fieldset {
   min-width: 0;
@@ -603,7 +611,8 @@ main {
   margin-top: 24px;
   overflow-wrap: anywhere;
 }
-.backups select {
+.backups select,
+.limits input {
   display: block;
   width: 100%;
   margin-top: 4px;

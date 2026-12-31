@@ -255,7 +255,7 @@ while read -r line; do
 done
 """)
     executable.chmod(0o700)
-    click(app, "Анализ")
+    click(app, "Настройки")
     click(app, "Выбрать Stockfish")
     dialog = wait_for(app, lambda node: node.get_role() == Atspi.Role.DIALOG
                       and node.get_name() == "Stockfish")
@@ -264,6 +264,8 @@ done
     if not Atspi.EditableText.set_text_contents(field, str(executable)):
         raise RuntimeError("Cannot enter native engine selection")
     click(app, "Доверять программе")
+    wait_for(app, named("Программа выбрана для этого сеанса"))
+    click(app, "Анализ")
     click(app, "Анализировать позицию")
     wait_for(app, named("Анализ не удался"))
     wait_for(app, named("2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1"))

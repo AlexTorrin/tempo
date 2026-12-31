@@ -35,7 +35,7 @@ function reply(
     rows: [],
     entries: [],
     next: null,
-    board: { notice, view },
+    board: { revision: view.revision, notice, view },
   };
 }
 
@@ -46,6 +46,13 @@ function engineReply(args: unknown, result: unknown) {
 
 async function openAnalysis(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole("button", { name: "Анализ" }));
+}
+
+async function configureEngine(user: ReturnType<typeof userEvent.setup>) {
+  expect(screen.queryByText("Выбрать Stockfish")).toBeNull();
+  await user.click(await screen.findByText("Настроить Stockfish"));
+  await user.click(await screen.findByText("Выбрать Stockfish"));
+  await screen.findByText("Программа выбрана для этого сеанса");
 }
 
 const card = {
@@ -569,6 +576,7 @@ test("guided review hides answers, rejects a foreign wait and isolates keyboard 
   ];
   const actions: object[] = [];
   vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+    if (cmd === "get_app_info") return { version: "1", platform: "linux" };
     const { input } = args as { input: object };
     if (cmd === "local_library") {
       expect(input).toMatchObject({ board: null });
@@ -587,8 +595,10 @@ test("guided review hides answers, rejects a foreign wait and isolates keyboard 
   await user.click(await screen.findByText("Загрузить сохранённый разбор"));
   const ask = await screen.findByText("Почему изменилась позиция? · 1");
   expect(ask.hasAttribute("disabled")).toBe(true);
-  await user.click(screen.getByText("Выбрать Stockfish"));
-  await user.click(ask);
+  await configureEngine(user);
+  await openAnalysis(user);
+  await user.click(screen.getByText("Загрузить сохранённый разбор"));
+  await user.click(await screen.findByText("Почему изменилась позиция? · 1"));
   await screen.findByText(/Как бы вы сыграли/);
   expect(screen.queryByText("Спорная оценка")).toBeNull();
   expect(screen.queryByText(rootView.comments)).toBeNull();
@@ -689,6 +699,7 @@ test("partial review withholds scores, retries refresh and ignores a late report
   };
   vi.mocked(invoke)
     .mockImplementationOnce((_command, args) => Promise.resolve(reply(args)))
+    .mockResolvedValueOnce({ version: "1", platform: "linux" })
     .mockImplementationOnce((_command, args) => engineReply(args, "Selected"))
     .mockImplementationOnce((_command, args) => engineReply(args, report))
     .mockRejectedValueOnce(new Error("lost"))
@@ -704,7 +715,8 @@ test("partial review withholds scores, retries refresh and ignores a late report
     .mockImplementationOnce((_command, args) => engineReply(args, "Cancelled"));
   render(<App />);
   await openAnalysis(user);
-  await user.click(await screen.findByText("Выбрать Stockfish"));
+  await configureEngine(user);
+  await openAnalysis(user);
   await user.click(screen.getByText("Быстрый разбор"));
   await screen.findByText("Спорная оценка");
   screen.getByText(/Нет сопоставимых данных/);
@@ -732,6 +744,7 @@ test("board navigation cancels the exact search and ignores late replies", async
   let target = "";
   vi.mocked(invoke)
     .mockImplementationOnce((_command, args) => Promise.resolve(reply(args)))
+    .mockResolvedValueOnce({ version: "1", platform: "linux" })
     .mockImplementationOnce((_command, args) => engineReply(args, "Selected"))
     .mockImplementationOnce((_command, args) => {
       target = (args as { input: { request: string } }).input.request;
@@ -747,7 +760,8 @@ test("board navigation cancels the exact search and ignores late replies", async
     .mockImplementationOnce((_command, args) => engineReply(args, "Cancelled"));
   render(<App />);
   await openAnalysis(user);
-  await user.click(await screen.findByText("Выбрать Stockfish"));
+  await configureEngine(user);
+  await openAnalysis(user);
   await user.click(screen.getByText("Анализировать позицию"));
   screen.getByText("Остановить анализ");
   await user.click(screen.getByText("Перевернуть доску"));
@@ -766,6 +780,7 @@ test("engine retry keeps the budget and board, shows mate separately and clears 
   const user = userEvent.setup();
   vi.mocked(invoke)
     .mockImplementationOnce((_command, args) => Promise.resolve(reply(args)))
+    .mockResolvedValueOnce({ version: "1", platform: "linux" })
     .mockImplementationOnce((_command, args) => engineReply(args, "Selected"))
     .mockImplementationOnce((_command, args) => engineReply(args, "Failed"))
     .mockImplementationOnce((_command, args) =>
@@ -789,10 +804,16 @@ test("engine retry keeps the budget and board, shows mate separately and clears 
     );
   render(<App />);
   await openAnalysis(user);
-  await user.click(await screen.findByText("Выбрать Stockfish"));
+  await configureEngine(user);
   const field = screen.getByLabelText("Варианты");
   await user.clear(field);
-  await user.type(field, "2{Enter}");
+  await user.type(field, "9");
+  await screen.findByRole("alert");
+  await user.clear(field);
+  await user.type(field, "2");
+  await openAnalysis(user);
+  expect(screen.queryByLabelText("Варианты")).toBeNull();
+  await user.click(screen.getByText("Анализировать позицию"));
   await screen.findByText(/Анализ не удался/);
   expect(screen.getByLabelText("Оценка позиции").textContent).toBe(
     "Нет оценки движка",

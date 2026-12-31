@@ -5,8 +5,8 @@
 Use a local completed rapid-loss PGN or previously synchronized accounts.
 Real-account access and paid model requests are not part of this gate.
 
-1. Import a completed PGN in Games. Select a trusted local Stockfish and run
-   a quick review. Inspect per-side coverage, the White evaluation chart
+1. Select a trusted local Stockfish in Settings. Import and open a completed
+   PGN in Games. Run a quick review in Analysis. Inspect per-side coverage, the White evaluation chart
    and turning-point buttons; missing WDL remains explicitly unavailable.
 2. Keep a hypothesis selected, optionally flip to Black, and ask
    **Почему изменилась позиция?** on a reviewed ply. The lesson shows the

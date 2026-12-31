@@ -1,4 +1,5 @@
 import { Memories } from "./Memories";
+import { StockfishSettings } from "../../features/stockfish";
 import { Models } from "./Models";
 import { useEffect, useState } from "react";
 import { RotateCw } from "lucide-react";
@@ -19,7 +20,7 @@ type Controls = {
   search: (query: SearchInput) => void;
 };
 
-export function Settings({ library }: { library: Controls }) {
+function About() {
   const [attempt, setAttempt] = useState(0);
   const [info, setInfo] = useState<AppInfo | "error" | null>(null);
 
@@ -39,7 +40,7 @@ export function Settings({ library }: { library: Controls }) {
   }, [attempt]);
 
   return (
-    <section className="settings">
+    <>
       <h2>{text.about}</h2>
       {!info ? (
         <p role="status">{text.loading}</p>
@@ -64,6 +65,18 @@ export function Settings({ library }: { library: Controls }) {
           <dd>{info.platform}</dd>
         </dl>
       )}
+    </>
+  );
+}
+
+export function Settings({ library }: { library: Controls }) {
+  return (
+    <section className="settings" id="mode-settings" tabIndex={-1}>
+      <About />
+      <StockfishSettings
+        revision={library.reply?.board?.revision}
+        disabled={library.lanes.library.pending}
+      />
       <Backups
         reply={library.reply}
         pending={library.lanes.library.pending}

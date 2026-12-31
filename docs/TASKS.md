@@ -216,6 +216,13 @@ supplied board reference, draw verified engine and coach arrows, and keep
 alternate continuations visible. See ADR 0052 for scope, limits and checks.
 This does not close the remaining owner observation work in UX.3.
 
+### UX.3.5 · Stockfish configuration
+
+The owner requested moving engine configuration to Settings. Make native
+selection available before opening a game, retain the selection and valid
+limits across tabs for the session, and keep analysis controls in the rail.
+Check cancellation, invalid limits and saved-source restrictions (ADR 0053).
+
 ## 07 · Personal practice
 Generate drills from verified personal mistakes. Add defense, conversion and opening drills, play-out against engine and FSRS scheduling. Persist due dates and prevent duplicate attempts.
 

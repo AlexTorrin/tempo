@@ -12,6 +12,7 @@ import {
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { coach, text } from "../shared/i18n";
 import { Settings } from "../pages/settings";
+import { StockfishSession } from "../features/stockfish";
 import { Games, useLibrary } from "../pages/games";
 
 const narrow = window.matchMedia("(max-width: 720px)");
@@ -39,6 +40,14 @@ export function App() {
   const [dark, setDark] = useState(
     () => window.matchMedia("(prefers-color-scheme: dark)").matches,
   );
+  function navigate(id: string) {
+    flushSync(() => setMode(id));
+    const target = document.getElementById(`mode-${id}`);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({
+      block: id === "coach" ? "nearest" : "start",
+    });
+  }
   const navigation = (
     <nav aria-label={text.navigation}>
       <strong>
@@ -49,14 +58,7 @@ export function App() {
         <button
           key={id}
           aria-current={current[0] === id ? "page" : undefined}
-          onClick={() => {
-            flushSync(() => setMode(id));
-            const target = document.getElementById(`mode-${id}`);
-            target?.focus({ preventScroll: true });
-            target?.scrollIntoView?.({
-              block: id === "coach" ? "nearest" : "start",
-            });
-          }}
+          onClick={() => navigate(id)}
         >
           <Icon aria-hidden />
           {label}
@@ -76,11 +78,13 @@ export function App() {
             {dark ? <Sun aria-hidden /> : <Moon aria-hidden />}
           </button>
         </header>
-        {settings ? (
-          <Settings library={library} />
-        ) : (
-          <Games library={library} analysis={mode === "analysis"} />
-        )}
+        <StockfishSession openSettings={() => navigate("settings")}>
+          {settings ? (
+            <Settings library={library} />
+          ) : (
+            <Games library={library} analysis={mode === "analysis"} />
+          )}
+        </StockfishSession>
       </main>
     </Layout>
   );

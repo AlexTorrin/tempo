@@ -489,7 +489,7 @@ c4 hypothesis and verifies the original FEN after restoration.
 
 Manual: in Games with a previously synchronized account, ask the coach
 to open the last rapid loss. Choose an account if needed. Select a trusted
-Stockfish below the board and request a verified line. Inspect tool activity,
+Stockfish in Settings and request a verified line. Inspect tool activity,
 advance the line, then press Escape. The original source and branches must
 remain intact. With no accounts, open any imported game to try playback
 offline. No LM Studio or cloud credentials are required.
@@ -708,13 +708,17 @@ restart and full backup recovery.
 
 ### 02A.4 desktop Stockfish
 
-On Linux run `just dev`, open a game, play `c2c4` at the root and select
-Stockfish below the board. Cancel the native prompt once. Reopen it and
+On Linux run `just dev` and select Stockfish in Settings before opening a
+game. Cancel the native prompt once. Reopen it and
 enter the absolute path of a trusted embedded-weight build, for example
-`/usr/games/stockfish`. Confirm trust. Analyze with 20,000 nodes, one
+`/usr/games/stockfish`. Confirm trust. Set MultiPV to 9 and verify the
+validation message. Restore it to 1, open a game, play `c2c4` at the root
+and switch to Analysis. Analyze with 20,000 nodes, one
 thread, 16 MiB and one line. Expect a Black score and legal UCI continuation.
-Repeat for the same cached run ID. Change the node target to 30,000 and
-expect a different ID. Navigate back: no stale score should remain.
+Repeat for the same cached run ID. Change the node target to 30,000 in
+Settings, return to Analysis without reselecting Stockfish, run again and
+expect a different ID. Navigate back: no stale score should remain. Restart
+and verify that executable selection is required again.
 
 `just test` uses a temporary executable via the real GTK prompt and Tauri
 bridge. It checks the c4 history, two failed child attempts, unchanged FEN,
