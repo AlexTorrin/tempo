@@ -8,6 +8,9 @@ test("the starting board loads all twelve local Merida pieces", async ({
   await page.goto("/");
   const pieces = page.locator("cg-board piece:visible");
   await expect(pieces).toHaveCount(32);
+  await expect(pieces.first()).toHaveCSS("background-size", "86% 86%");
+  await expect(pieces.first()).toHaveCSS("background-position", "50% 50%");
+  await expect(pieces.first()).toHaveCSS("background-repeat", "no-repeat");
   const assets = await pieces.evaluateAll(async (nodes) => {
     const roles = {
       pawn: "P",

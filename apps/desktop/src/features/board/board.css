@@ -21,6 +21,11 @@
       0 0 / 25% 25%;
   background-blend-mode: soft-light;
 }
+.board-surface .cg-wrap piece {
+  background-size: 86% 86%;
+  background-position: center;
+  background-repeat: no-repeat;
+}
 .board-surface piece.white.pawn {
   background-image: url("./merida/wP.svg?no-inline");
 }
