@@ -1,6 +1,6 @@
 use crate::Library;
 use game_library::{BoardAction, BoardNotice, BoardState, Hypothesis, NodeRef, WorkspaceStore};
-use sqlx::{Error, SqliteConnection as Db, query, query_scalar};
+use sqlx::{Connection, Error, SqliteConnection as Db, query, query_scalar};
 mod dialogue;
 mod read;
 use read::{Cursor, corrupt, node, parts, root};
@@ -130,6 +130,7 @@ async fn apply(
             cursor.node = Some(target);
         }
         BoardAction::Play(uci) => return play(db, cursor, record, key, &uci).await,
+        BoardAction::PlayLine(_) => unreachable!("handled before single actions"),
         BoardAction::Back => {
             cursor.node = node(db, record, key)
                 .await?
@@ -176,6 +177,34 @@ async fn apply_staged(
             BoardNotice::Ready
         }
         BoardAction::Open { game, record } => open(db, cursor, game, record).await?,
+        BoardAction::PlayLine(moves) => {
+            if !(1..=256).contains(&moves.len()) {
+                return Ok(BoardNotice::Limit);
+            }
+            if cursor.default_board {
+                let mut trial = staged.clone();
+                for uci in moves {
+                    let notice = trial.apply(BoardAction::Play(uci));
+                    if notice != BoardNotice::Ready {
+                        return Ok(notice);
+                    }
+                }
+                *staged = trial;
+            } else {
+                let mut savepoint = db.begin().await?;
+                let start = cursor.node;
+                for uci in moves {
+                    let notice = apply(&mut savepoint, cursor, BoardAction::Play(uci)).await?;
+                    if notice != BoardNotice::Ready {
+                        savepoint.rollback().await?;
+                        cursor.node = start;
+                        return Ok(notice);
+                    }
+                }
+                savepoint.commit().await?;
+            }
+            BoardNotice::Ready
+        }
         other if cursor.default_board => {
             let notice = staged.apply(other);
             cursor.black = staged.board.view().black;

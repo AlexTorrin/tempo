@@ -111,6 +111,13 @@ export function installWorkspaceBridge() {
     if (target === "h:1") current.trial = true;
     return "Ready";
   }
+  function trialLine(current: State, moves: string[]) {
+    const next = { ...current };
+    for (const move of moves)
+      if (trial(next, move) !== "Ready") return "Illegal";
+    Object.assign(current, next);
+    return "Ready";
+  }
   function apply(action: Action) {
     if (typeof action === "object" && "Open" in action) {
       const game = action.Open.game;
@@ -141,6 +148,8 @@ export function installWorkspaceBridge() {
     };
     if (typeof action === "string") actions[action]();
     else if ("Select" in action) current.node = action.Select.node as Key;
+    else if ("PlayLine" in action)
+      return trialLine(current, action.PlayLine.moves);
     else return trial(current, action.Play.uci);
     return "Ready";
   }

@@ -26,6 +26,45 @@ async fn snapshot(db: &Library, revision: i64) -> Result<plugins::Snapshot, Erro
 }
 
 #[tokio::test]
+async fn line_prefix_is_one_revision_or_no_change_on_both_boards() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Library::open(dir.path()).await.unwrap();
+    let line = |last: &str| A::PlayLine(vec!["e2e4".into(), "e7e5".into(), last.into()]);
+    let bad = db.workspace(Some((0, line("e2e4")))).await.unwrap();
+    assert_eq!((bad.notice, bad.revision), (N::Illegal, 0));
+    assert!(bad.temporary.unwrap().children.is_empty());
+    let good = db.workspace(Some((0, line("g1f3")))).await.unwrap();
+    assert_eq!(good.revision, 1);
+    assert_eq!(good.temporary.unwrap().path.len(), 4);
+    let game = save(&db, Format::Pgn, "1.e4 *").await;
+    let root = change(&db, 1, A::Open { game, record: None }).await;
+    let bad = db
+        .workspace(Some((root.revision, line("e2e4"))))
+        .await
+        .unwrap();
+    assert_eq!(bad.notice, N::Illegal);
+    assert_eq!(bad.view.unwrap().node, root.node);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM review_nodes")
+            .fetch_one(&mut inspect(&dir).await)
+            .await
+            .unwrap(),
+        0
+    );
+    let end = change(&db, root.revision, line("g1f3")).await;
+    assert_eq!(end.revision, root.revision + 1);
+    assert_eq!(end.path.len(), 4);
+    assert!(matches!(end.path[1].node, NodeRef::Source(_)));
+    assert_eq!(
+        db.workspace(Some((root.revision, line("g1f3"))))
+            .await
+            .unwrap()
+            .notice,
+        N::Conflict
+    );
+}
+
+#[tokio::test]
 async fn board_snapshot_preserves_source_and_withholds_stale_or_corrupt_history() {
     let dir = tempfile::tempdir().unwrap();
     let db = Library::open(dir.path()).await.unwrap();

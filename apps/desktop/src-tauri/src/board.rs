@@ -23,6 +23,9 @@ pub enum WorkspaceAction {
     Play {
         uci: String,
     },
+    PlayLine {
+        moves: Vec<String>,
+    },
     Back,
     Forward,
     First,
@@ -59,6 +62,12 @@ impl WorkspaceInput {
                     return Err(());
                 }
                 BoardAction::Play(uci.clone())
+            }
+            WorkspaceAction::PlayLine { moves } => {
+                if !(1..=256).contains(&moves.len()) || moves.iter().any(|m| m.len() > 16) {
+                    return Err(());
+                }
+                BoardAction::PlayLine(moves.clone())
             }
             WorkspaceAction::Back => BoardAction::Back,
             WorkspaceAction::Forward => BoardAction::Forward,

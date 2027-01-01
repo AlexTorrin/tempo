@@ -161,7 +161,7 @@ const en = {
   invalidLimits:
     "Enter whole numbers: threads 1–16, hash 1–512 MiB, lines 1–8, nodes 1–100,000,000.",
   engineSelected: "Stockfish selection saved",
-  playFirst: "Play the first move",
+  playThrough: "Play through",
   analyze: "Analyze position",
   again: "Retry analysis",
   stopEngine: "Stop analysis",
@@ -494,7 +494,7 @@ const ru: Partial<typeof en> = {
   invalidLimits:
     "Введите целые числа: потоки 1–16, хеш 1–512 МиБ, варианты 1–8, узлы 1–100 000 000.",
   engineSelected: "Выбор Stockfish сохранён",
-  playFirst: "Сделать первый ход",
+  playThrough: "Сыграть до хода",
   analyze: "Анализировать позицию",
   again: "Повторить анализ",
   stopEngine: "Остановить анализ",

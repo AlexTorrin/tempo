@@ -794,7 +794,9 @@ test("auto evaluation works with the review closed and disabling it cancels the 
   await user.click(screen.getByRole("button", { name: "Анализ" }));
   const toggle = screen.getByRole("switch", { name: "Автооценка" });
   await user.click(toggle);
-  await screen.findByText("1. e4 e5 2. ♘f3");
+  const knight = await screen.findByRole("button", {
+    name: "Сыграть до хода: 2. Nf3",
+  });
   expect(screen.getByLabelText("Оценка позиции").textContent).toBe("+0.22");
   const lines = screen.getByRole("list", { name: /Варианты движка/ });
   expect(within(lines).getAllByRole("listitem")).toHaveLength(5);
@@ -803,9 +805,12 @@ test("auto evaluation works with the review closed and disabling it cancels the 
   expect(
     screen.getByText("Stockfish и разбор партии").getAttribute("aria-expanded"),
   ).toBe("false");
-  await user.click(within(lines).getAllByRole("button")[0]);
+  expect(within(lines).getAllByRole("button")).toHaveLength(7);
+  await user.click(knight);
   expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
-    input: { board: { action: { Play: { uci: "e2e4" } } } },
+    input: {
+      board: { action: { PlayLine: { moves: ["e2e4", "e7e5", "g1f3"] } } },
+    },
   });
   await screen.findByText("Считаю оценку…");
   expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({

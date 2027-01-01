@@ -140,7 +140,7 @@ test("auto evaluation selects the engine, follows the board, ignores late scores
   await user.click(screen.getByRole("button", { name: "Анализ" }));
   await screen.findByText("Считаю оценку…");
   await user.type(screen.getByLabelText(/Ход в UCI/), "e2e4{Enter}");
-  await screen.findByText("1... e5 2. ♘f3");
+  await screen.findByRole("button", { name: "Сыграть до хода: 2. Nf3" });
   expect(cancelled).toEqual([first]);
   expect(searches).toEqual(["0", "1", "1"]);
   await act(async () => {

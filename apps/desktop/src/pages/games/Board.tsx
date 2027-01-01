@@ -525,7 +525,7 @@ export function Board({
           evaluation={
             <Evaluation
               disabled={disabled}
-              play={(uci) => act({ Play: { uci } })}
+              play={(moves) => act({ PlayLine: { moves } })}
               fen={view.fen}
               result={coach.active ? null : evidence.result}
               computing={evidence.computing}

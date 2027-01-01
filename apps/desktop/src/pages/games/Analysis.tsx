@@ -32,16 +32,14 @@ function scoreText(score: Run["lines"][number]["score"], white: boolean) {
 }
 
 function notation(san: string[], white: boolean, move: number) {
-  return san
-    .map((token, index) => {
-      const ply = index + Number(!white);
-      if (ply % 2 === 0) return `${move + ply / 2}. ${token}`;
-      return index === 0 ? `${move}... ${token}` : token;
-    })
-    .join(" ");
+  return san.map((token, index) => {
+    const ply = index + Number(!white);
+    if (ply % 2 === 0) return `${move + ply / 2}. ${token}`;
+    return index === 0 ? `${move}... ${token}` : token;
+  });
 }
 
-type PlayLine = { disabled: boolean; play: (uci: string) => void };
+type PlayLine = { disabled: boolean; play: (moves: string[]) => void };
 function Lines({
   run,
   move,
@@ -54,16 +52,21 @@ function Lines({
         const moves = notation(line.san, run.white, move);
         return (
           <li key={line.moves[0]}>
-            <button
-              type="button"
-              disabled={disabled}
-              aria-label={`${text.playFirst}: ${moves}, ${scoreText(line.score, run.white)}`}
-              onClick={() => play(line.moves[0])}
-              title={`${text.playFirst}: ${moves}`}
-            >
-              <b>{scoreText(line.score, run.white)}</b>
-              <span>{figurine(moves)}</span>
-            </button>
+            <b>{scoreText(line.score, run.white)}</b>
+            <span>
+              {moves.map((token, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  disabled={disabled}
+                  aria-label={`${text.playThrough}: ${token}`}
+                  onClick={() => play(line.moves.slice(0, index + 1))}
+                >
+                  {index > 0 && " "}
+                  {figurine(token)}
+                </button>
+              ))}
+            </span>
           </li>
         );
       })}

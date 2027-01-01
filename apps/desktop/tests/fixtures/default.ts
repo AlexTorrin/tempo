@@ -73,6 +73,10 @@ export function installDefaultBridge() {
   function updateObject(action: Exclude<Action, string>) {
     if ("Open" in action) mode("source");
     else if ("Select" in action) node = action.Select.node;
+    else if ("PlayLine" in action)
+      return action.PlayLine.moves.length === 1
+        ? play(action.PlayLine.moves[0])
+        : "Illegal";
     else return play(action.Play.uci);
     return "Ready";
   }
