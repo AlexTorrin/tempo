@@ -78,7 +78,7 @@ test("default board mouse, UCI, save, selection and discarded reload at 360 px",
   await page.addInitScript(installDefaultBridge);
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/");
-  const heading = page.getByRole("heading", { name: "Временная доска" });
+  const heading = page.getByRole("region", { name: "Доска партии" });
   const current = page.locator('.move-list [aria-current="step"]');
   const save = page.getByRole("button", {
     name: "Сохранить как партию",
@@ -118,19 +118,23 @@ test("default board mouse, UCI, save, selection and discarded reload at 360 px",
   await save.click();
   await expect(page.getByText(/Сохранено в библиотеке/)).toBeVisible();
   await expect(heading).toBeVisible();
-  await page.getByRole("button", { name: "Перевернуть доску" }).click();
+  await expect(
+    page.getByRole("button", { name: "Перевернуть доску" }),
+  ).toHaveCount(0);
   await page.reload();
   await expect(heading).toBeVisible();
   await expect(current).toContainText("Начальная позиция");
   await expect(page.locator(".move-list li")).toHaveCount(1);
-  await expect(page.getByText(/Чёрные снизу/)).toBeVisible();
+  await expect(page.getByText(/Белые снизу/)).toBeVisible();
   await expect(save).toBeDisabled();
+  await page.getByRole("button", { name: "Партии", exact: true }).click();
   await page.getByRole("button", { name: "Открыть #1", exact: true }).click();
   await page
     .getByRole("button", { name: "1 · c4 · Из PGN", exact: true })
     .click();
   await page.reload();
   await expect(current).toContainText("c4");
+  await page.getByRole("button", { name: "Партии", exact: true }).click();
   await page
     .getByRole("button", { name: "Временная доска", exact: true })
     .click();

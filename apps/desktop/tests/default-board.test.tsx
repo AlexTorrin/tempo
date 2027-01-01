@@ -33,6 +33,14 @@ const temporary: WorkspaceView = {
 };
 const moved: WorkspaceView = {
   ...temporary,
+  effects: {
+    targets: ["d5", "f5"],
+    gained: ["d5", "f5"],
+    lost: [],
+    defended: [],
+    replies: [],
+    cover_lost: ["e1 · e2"],
+  },
   revision: "1",
   node: "t:1",
   parent: "t:0",
@@ -87,7 +95,16 @@ test("Settings selects Stockfish before opening a game and retains the session o
       }),
     );
   render(<App />);
-  await screen.findByText("Временная доска", { selector: "h2" });
+  await screen.findByRole("region", { name: "Доска партии" });
+  expect(screen.getByRole("button", { current: "page" }).textContent).toBe(
+    "Анализ",
+  );
+  expect(screen.queryByRole("heading", { name: "Анализ" })).toBeNull();
+  expect(screen.queryByText("Временная доска")).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Перевернуть доску" }),
+  ).toBeNull();
+  expect(screen.queryByRole("button", { name: "Импортировать" })).toBeNull();
   const settings = screen.getByRole("button", { name: "Настройки" });
   await user.click(settings);
   await user.click(screen.getByText("Выбрать Stockfish"));
@@ -129,7 +146,7 @@ test("default board submits Rust-guarded input, retains an illegal draft and lab
       Promise.resolve(reply(args, { ...moved, revision: "3" })),
     );
   render(<App />);
-  await screen.findByRole("heading", { name: "Временная доска" });
+  await screen.findByRole("region", { name: "Доска партии" });
   expect(
     screen
       .getByRole("button", { name: "Сохранить как партию" })
@@ -148,6 +165,12 @@ test("default board submits Rust-guarded input, retains an illegal draft and lab
   await user.type(input, "e2e4{Enter}");
   const list = screen.getByRole("region", { name: "Ходы" });
   await within(list).findByRole("button", { name: "1 · e4 · Гипотеза" });
+  const comment = screen.getByRole("region", { name: "Комментарий к ходу" });
+  within(comment).getByText(/Усилить давление на центр: d5/);
+  within(comment).getByText(/Усилен контроль/);
+  within(comment).getByText(/Ослаблено пешечное/);
+  await user.click(screen.getByText("Какие риски?"));
+  within(screen.getByRole("log")).getByText(/Ослаблено пешечное/);
   expect(
     screen
       .getByRole("button", { name: "Сохранить как партию" })
@@ -156,6 +179,7 @@ test("default board submits Rust-guarded input, retains an illegal draft and lab
   const board = screen.getByRole("region", { name: "Доска партии" });
   board.focus();
   await user.keyboard("{Home}");
+  expect(screen.queryByText(/Ослаблено пешечное/)).toBeNull();
   await user.click(
     await within(list).findByRole("button", { name: "1 · e4 · Гипотеза" }),
   );
@@ -201,7 +225,7 @@ test("explicit save failure retains the line and retries only on request without
   });
   await user.click(save);
   await screen.findByText(/Сохранено в библиотеке/);
-  screen.getByRole("heading", { name: "Временная доска" });
+  screen.getByRole("region", { name: "Доска партии" });
   screen.getByText(moved.fen);
   expect(vi.mocked(invoke).mock.calls).toHaveLength(3);
   expect(screen.getByLabelText("Оценка позиции").textContent).toContain(
@@ -231,14 +255,15 @@ test("a late source reply cannot replace the default selection", async () => {
     );
   render(<App />);
   await screen.findByText(rootView.fen);
+  await user.click(screen.getByRole("button", { name: "Партии" }));
   await user.click(screen.getByRole("button", { name: "Найти" }));
   await user.click(screen.getByRole("button", { name: "Временная доска" }));
-  await screen.findByRole("heading", { name: "Временная доска" });
+  await screen.findByRole("button", { name: "Сохранить как партию" });
   await act(async () => {
     resolveSearch(reply(searchArgs, rootView));
     await Promise.resolve();
   });
-  screen.getByRole("heading", { name: "Временная доска" });
+  screen.getByRole("button", { name: "Сохранить как партию" });
   expect(
     screen.queryByRole("button", { name: "Предыдущий источник" }),
   ).toBeNull();
@@ -281,10 +306,11 @@ test("temporary mode keeps coach history and explicit source opening without off
     });
   });
   render(<App />);
-  await screen.findByRole("heading", { name: "Временная доска" });
+  await screen.findByRole("region", { name: "Доска партии" });
   expect(
     screen.queryByRole("button", { name: "Покажи проверенный вариант" }),
   ).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Тренер" }));
   await user.click(screen.getByRole("button", { name: "Сохранённые диалоги" }));
   await screen.findByText("Сохранённых диалогов пока нет.");
   await user.click(
@@ -292,6 +318,7 @@ test("temporary mode keeps coach history and explicit source opening without off
       name: "Открой моё последнее поражение в рапиде",
     }),
   );
-  await screen.findByRole("heading", { name: "Доска партии #1" });
+  await user.click(screen.getByRole("button", { name: "Анализ" }));
+  await screen.findByRole("region", { name: "Доска партии" });
   screen.getByRole("button", { name: "Покажи проверенный вариант" });
 });

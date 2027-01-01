@@ -209,13 +209,16 @@ test("keyboard resize, theme and retry across a failed bridge call", async ({
     .toBeGreaterThan(initial);
   await page.reload();
   await expect.poll(left).toBeGreaterThan(initial);
+  await expect(page.getByRole("button", { name: "Тёмная тема" })).toHaveCount(
+    0,
+  );
+  await page.getByRole("button", { name: "Настройки" }).press("Enter");
   await page.getByRole("button", { name: "Тёмная тема" }).click();
   await expect(
     page.getByRole("button", { name: "Светлая тема" }),
   ).toBeVisible();
   await page.setViewportSize({ width: 390, height: 640 });
   await expect(divider).toHaveCount(0);
-  await page.getByRole("button", { name: "Настройки" }).press("Enter");
   await expect(page.getByRole("alert")).toBeVisible();
   await page.getByRole("button", { name: "Повторить" }).press("Enter");
   await expect(page.getByText("9.8.7")).toBeVisible();

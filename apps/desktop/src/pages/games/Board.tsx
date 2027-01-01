@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Chessboard } from "../../features/board";
-import { ArrowDownUp, Keyboard } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { Comment } from "./Comment";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { Analysis, Evaluation } from "./Analysis";
 import { Moves } from "./Moves";
@@ -15,7 +16,6 @@ import type {
 import { coach as t, text } from "../../shared/i18n";
 
 interface Model {
-  analysis?: boolean;
   coachPanel?: React.ReactNode;
   secondaryActions?: React.ReactNode;
   coach: ReturnType<typeof useCoach>;
@@ -34,14 +34,14 @@ const notices = {
 };
 
 function Rail({
-  top,
+  suggestion,
   children,
   view,
   guided,
   disabled,
   act,
 }: {
-  top: React.ReactNode;
+  suggestion?: string;
   children: React.ReactNode;
   view: WorkspaceView;
   guided: boolean;
@@ -52,6 +52,10 @@ function Rail({
     const saved = Number(localStorage.getItem("movesHeightPercent"));
     return saved >= 25 && saved <= 75 ? saved : 50;
   });
+  const comment = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (comment.current) comment.current.scrollTop = 0;
+  }, [view.revision]);
   return (
     <div className="rail">
       <Group
@@ -63,7 +67,6 @@ function Rail({
       >
         <Panel id="moves" defaultSize={`${size}%`} minSize="25%">
           <div className="rail-content">
-            {top}
             {!guided && (
               <fieldset disabled={disabled}>
                 <Moves view={view} act={act} />
@@ -72,11 +75,9 @@ function Rail({
           </div>
         </Panel>
         <Separator aria-label={text.splitRail} />
-        <Panel id="coach" defaultSize={`${100 - size}%`} minSize="25%">
-          <div className="rail-content" id="mode-coach" tabIndex={-1}>
-            {!guided && view.comments && (
-              <p className="source-comments">{view.comments}</p>
-            )}
+        <Panel id="comment" defaultSize={`${100 - size}%`} minSize="25%">
+          <div className="rail-content" ref={comment}>
+            {!guided && <Comment view={view} suggestion={suggestion} />}
             {children}
           </div>
         </Panel>
@@ -85,8 +86,21 @@ function Rail({
   );
 }
 
+function EngineDetails({ children }: { children: React.ReactNode }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div id="mode-analysis">
+      <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {expanded ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
+        {text.engineDetails}
+      </button>
+      <div hidden={!expanded}>{children}</div>
+    </div>
+  );
+}
+
 function Source({ view, act }: { view: WorkspaceView; act: Model["act"] }) {
-  if (view.temporary) return <p>{text.defaultHelp}</p>;
+  if (!view.previous_source && !view.next_source) return null;
   return (
     <div className="formats">
       <p>
@@ -140,9 +154,11 @@ function Position({
   result = null,
   arrow,
   overlay,
+  chat,
 }: {
   arrow?: string;
   overlay?: React.ReactNode;
+  chat?: React.ReactNode;
   result?: EngineResult | null;
   view: WorkspaceView;
   disabled: boolean;
@@ -188,7 +204,8 @@ function Position({
           <button onClick={() => setPromotion([])}>{text.cancelMove}</button>
         </div>
       )}
-      <p>
+      {chat}
+      <p className="sr-only">
         {view.white ? text.whiteToMove : text.blackToMove} ·{" "}
         {view.black ? text.blackOrientation : text.whiteOrientation}
       </p>
@@ -199,9 +216,12 @@ function Position({
           if (!disabled) act({ Play: { uci } });
         }}
       >
-        <label htmlFor="board-uci">{text.moveUci}</label>
+        <label className="sr-only" htmlFor="board-uci">
+          {text.moveUci}
+        </label>
         <input
           id="board-uci"
+          placeholder="UCI · e2e4"
           value={uci}
           maxLength={5}
           autoComplete="off"
@@ -212,11 +232,15 @@ function Position({
           {lesson ? t.attempt : text.playHypothesis}
         </button>
       </form>
-      <p className="position-fen" aria-label={text.positionFen}>
+      <p
+        className={lesson ? "position-fen" : "sr-only"}
+        aria-label={text.positionFen}
+      >
         {view.fen}
       </p>
-      <details>
+      <details className="position-details">
         <summary>{text.legalMoves}</summary>
+        <p>{text.boardInstructions}</p>
         <p>{view.legal.join(" ") || text.noLegalMoves}</p>
       </details>
     </>
@@ -346,12 +370,13 @@ function boardKeys(
 }
 
 function CurrentPosition({
+  coachPanel,
   result,
   coach,
   view,
   disabled,
   act,
-}: Pick<Model, "coach" | "act"> & {
+}: Pick<Model, "coach" | "act" | "coachPanel"> & {
   view: WorkspaceView;
   disabled: boolean;
   result: EngineResult | null;
@@ -359,15 +384,8 @@ function CurrentPosition({
   const preview = coach.active;
   return (
     <>
-      <p role="status">
-        {view.path.at(-1)?.san ?? text.firstPosition} ·{" "}
-        {view.temporary
-          ? text.defaultBoard
-          : view.path.at(-1)?.hypothesis
-            ? text.hypothesis
-            : text.importedLine}
-      </p>
       <Position
+        chat={coachPanel}
         result={preview ? null : result}
         view={view}
         disabled={disabled}
@@ -415,47 +433,7 @@ function EmptyBoard({
   );
 }
 
-function Heading({
-  view,
-  disabled,
-  guided,
-  act,
-}: {
-  view: WorkspaceView;
-  disabled: boolean;
-  guided: boolean;
-  act: Model["act"];
-}) {
-  return (
-    <div className="board-heading">
-      <h2>
-        {view.temporary
-          ? text.defaultBoard
-          : `${text.boardWorkspace} #${view.game}`}
-      </h2>
-      {!guided && (
-        <div className="formats">
-          {!view.temporary && (
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => act("Default")}
-            >
-              {text.defaultBoard}
-            </button>
-          )}
-          <button type="button" disabled={disabled} onClick={() => act("Flip")}>
-            <ArrowDownUp aria-hidden />
-            {text.flipBoard}
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function Board({
-  analysis,
   coachPanel,
   secondaryActions,
   state,
@@ -488,12 +466,6 @@ export function Board({
       }}
     >
       <div className="board-column">
-        <Heading
-          view={view}
-          disabled={disabled}
-          guided={!!coach.lesson}
-          act={act}
-        />
         {coach.lesson ? (
           <Guided view={view} coach={coach} question={coach.lesson} />
         ) : (
@@ -515,6 +487,7 @@ export function Board({
               </div>
             )}
             <CurrentPosition
+              coachPanel={coachPanel}
               result={view.temporary ? null : evidence.result}
               coach={coach}
               view={view}
@@ -522,10 +495,6 @@ export function Board({
               act={act}
             />
             {secondaryActions}
-            <p className="board-instructions">
-              <Keyboard aria-hidden size={18} />
-              {text.boardInstructions}
-            </p>
             <fieldset disabled={disabled}>
               <Source view={view} act={act} />
             </fieldset>
@@ -538,29 +507,27 @@ export function Board({
           guided={!!coach.lesson}
           disabled={disabled}
           act={act}
-          top={
-            <div id="mode-analysis" tabIndex={-1} hidden={!analysis}>
-              {!view.temporary && (
-                <Analysis
-                  {...evidence}
-                  guided={!!coach.lesson}
-                  guide={(node, checkpoint) =>
-                    void coach.guide({
-                      Start: { node, checkpoint, record: view.record },
-                    })
-                  }
-                  revision={view.revision}
-                  disabled={coach.reading}
-                  jump={(node) => {
-                    act({ Select: { node } });
-                    workspace.current?.focus();
-                  }}
-                />
-              )}
-            </div>
-          }
+          suggestion={coach.active?.card.san}
         >
-          {coachPanel}
+          {!view.temporary && (
+            <EngineDetails>
+              <Analysis
+                {...evidence}
+                guided={!!coach.lesson}
+                guide={(node, checkpoint) =>
+                  void coach.guide({
+                    Start: { node, checkpoint, record: view.record },
+                  })
+                }
+                revision={view.revision}
+                disabled={coach.reading}
+                jump={(node) => {
+                  act({ Select: { node } });
+                  workspace.current?.focus();
+                }}
+              />
+            </EngineDetails>
+          )}
         </Rail>
       </div>
     </section>

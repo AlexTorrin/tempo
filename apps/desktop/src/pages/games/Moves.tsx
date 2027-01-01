@@ -141,9 +141,6 @@ export function Moves({
     (Number(view.fen.split(" ")[5]) - 1) * 2 +
     Number(!view.white) -
     (view.path.length - 1);
-  const hasTrials = view.variations
-    ? view.variations.some(([, step]) => step.hypothesis)
-    : [...view.path, ...view.children].some((step) => step.hypothesis);
   function move(step: Step) {
     const active = step.node === view.node;
     const origin = step.hypothesis ? text.hypothesis : text.importedLine;
@@ -170,9 +167,6 @@ export function Moves({
       <ol className="notation-heading">
         <li>
           <h3>{text.moveList}</h3>
-          {hasTrials && (
-            <small className="hypothesis-move">{text.hypothesis}</small>
-          )}
           {move(view.path[0])}
         </li>
       </ol>

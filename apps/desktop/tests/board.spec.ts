@@ -55,7 +55,10 @@ test("coach overlay keeps mouse and UCI moves playable at 360 px", async ({
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/");
   await page.getByText("Открыть #1", { exact: true }).click();
-  const ask = page.getByText("Покажи проверенный вариант", { exact: true });
+  const ask = page.getByRole("button", {
+    name: "Покажи проверенный вариант",
+    exact: true,
+  });
   const next = page.getByText("Показать следующий ход", { exact: true });
   const current = page.locator('.move-list [aria-current="step"]');
   const uci = page.getByLabel(/Ход в UCI/);
@@ -121,14 +124,27 @@ test("rail restores its split, stacks in order and keeps the opened position acr
   await page.reload();
   await expect(split).toHaveAttribute("aria-valuenow", saved!);
   await moves.getByRole("button", { name: /1 · d4/ }).click();
-  await page.getByText("Перевернуть доску", { exact: true }).click();
+  await expect(
+    page.getByText("Перевернуть доску", { exact: true }),
+  ).toHaveCount(0);
   const engine = page.getByRole("button", { name: "Настроить Stockfish" });
+  await expect(engine).toBeHidden();
+  await page.getByText("Stockfish и разбор партии").click();
+  await expect(engine).toBeVisible();
+  await expect(
+    page.locator("main").evaluate((el) => el.scrollHeight - el.clientHeight),
+  ).resolves.toBe(0);
+  await expect(coach).toHaveCSS("height", "164px");
+  await page.getByRole("button", { name: "Партии", exact: true }).click();
+  await expect(surface).toBeHidden();
+  await expect(page.locator("#notation")).toBeVisible();
   await expect(engine).toBeHidden();
   await page.getByRole("button", { name: "Анализ", exact: true }).click();
   await expect(engine).toBeVisible();
   await page.getByRole("button", { name: "Тренер", exact: true }).click();
   await expect(engine).toBeHidden();
-  await expect(page.getByText(/Чёрные снизу/)).toBeVisible();
+  await page.getByRole("button", { name: "Анализ", exact: true }).click();
+  await expect(page.getByText(/Белые снизу/)).toBeVisible();
   await expect(moves.locator('[aria-current="step"]')).toContainText("d4");
   await page.setViewportSize({ width: 360, height: 800 });
   await expect(page.locator("nav")).toHaveCSS("flex-direction", "row");
@@ -136,10 +152,9 @@ test("rail restores its split, stacks in order and keeps the opened position acr
   const order = [
     surface,
     page.locator(".evaluation"),
-    moves,
     coach,
-    page.locator(".browse"),
-    page.locator("#notation"),
+    moves,
+    page.locator(".move-comment"),
   ];
   const positions = await Promise.all(
     order.map(async (item) => (await item.boundingBox())!.y),
@@ -160,6 +175,7 @@ test("compact navigation preserves the loaded review and unfinished move", async
   await page.goto("/");
   await page.getByText("Открыть #1", { exact: true }).click();
   await page.getByRole("button", { name: "Анализ", exact: true }).click();
+  await page.getByText("Stockfish и разбор партии").click();
   await page.getByText("Загрузить сохранённый разбор").click();
   const chart = page.getByRole("group", { name: /Ожидание движка/ });
   const point = chart.getByRole("button", { name: /e2e4.*55%.*43%/ });
@@ -196,6 +212,7 @@ test("keyboard jumps after a chart sample and before a critical move", async ({
     .getByRole("button", { name: "Анализ", exact: true })
     .press("Enter");
   const load = page.getByText("Загрузить сохранённый разбор");
+  await page.getByText("Stockfish и разбор партии").press("Enter");
   await load.press("Enter");
   const chart = page.getByRole("group", { name: /Ожидание движка/ });
   await expect(chart.locator("circle")).toHaveCount(2);
@@ -209,7 +226,7 @@ test("keyboard jumps after a chart sample and before a critical move", async ({
   await expect(current).toHaveText("Начальная позиция");
 });
 
-test("Chessground click, keyboard branch/undo, flip and restart restoration", async ({
+test("Chessground click, keyboard branch/undo and restart restoration", async ({
   page,
 }) => {
   await page.addInitScript(installWorkspaceBridge);
@@ -257,11 +274,10 @@ test("Chessground click, keyboard branch/undo, flip and restart restoration", as
     .getByRole("button", { name: "Сделать пробный ход" })
     .press("Enter");
   await expect(current).toHaveAccessibleName("1 · c4 · Гипотеза");
-  await board.getByRole("button", { name: "Перевернуть доску" }).click();
-  await expect(board.getByText(/Чёрные снизу/)).toBeVisible();
+  await expect(board.getByText(/Белые снизу/)).toBeVisible();
   await page.reload();
   await expect(current).toHaveAccessibleName("1 · c4 · Гипотеза");
-  await expect(board.getByText(/Чёрные снизу/)).toBeVisible();
+  await expect(board.getByText(/Белые снизу/)).toBeVisible();
   await expect(board.getByLabel("Текущая FEN")).toContainText("2P5");
   await expect(
     board.getByText("<script>untrusted comment</script>"),

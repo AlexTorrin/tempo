@@ -6,6 +6,7 @@ export const idleCoach = {
   account: "",
   events: [],
   dialogue: [],
+  discuss: () => undefined,
   busy: false,
   blocked: false,
   reading: false,

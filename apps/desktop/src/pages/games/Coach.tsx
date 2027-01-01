@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { coach as t, text } from "../../shared/i18n";
+import { explanation } from "./Comment";
 import {
   coachTurn,
   type CoachAction,
@@ -328,6 +329,8 @@ export function useCoach(
     account,
     events,
     dialogue,
+    discuss: (question: string, response: string) =>
+      setDialogue((old) => [...old.slice(-8), question, response]),
     saved,
     branches,
     examples,
@@ -486,8 +489,7 @@ function PositionPrompt({
   model: Model;
   view?: LibraryReply["board"]["view"];
 }) {
-  if (!view) return null;
-  if (view.temporary) return <p>{text.saveBeforeAnalysis}</p>;
+  if (!view || view.temporary) return null;
   return (
     <>
       <button
@@ -501,7 +503,6 @@ function PositionPrompt({
       >
         {t.explain}
       </button>
-      <p>{t.hint}</p>
     </>
   );
 }
@@ -517,7 +518,6 @@ export function Coach({
   if (m.lesson) return null;
   return (
     <section aria-label={t.title} className="workspace">
-      <h2>{t.title}</h2>
       <fieldset disabled={m.blocked}>
         {accounts.length > 1 && (
           <label>
@@ -541,18 +541,49 @@ export function Coach({
         ) : (
           <p>{t.connect}</p>
         )}
-        <PositionPrompt model={m} view={reply.board?.view} />
       </fieldset>
       <History model={m} />
       <Examples model={m} />
+      <Messages model={m} />
+    </section>
+  );
+}
+
+function Messages({
+  model: m,
+  chat = false,
+}: {
+  model: Model;
+  chat?: boolean;
+}) {
+  const log = useRef<HTMLDivElement>(null);
+  const turns = chat ? (m.saved?.turns ?? []) : [];
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [m.dialogue, m.saved, m.warning, m.busy]);
+  return (
+    <div ref={log} className="conversation">
       <div role="log">
-        {m.dialogue.map((line, i) => (
-          <p key={i}>
-            {i % 2 ? `${t.title}: ` : "› "}
-            {line}
+        {chat && !turns.length && !m.dialogue.length && <p>{text.chatReady}</p>}
+        {[
+          ...turns.flatMap((turn) => [turn.player, turn.coach]),
+          ...m.dialogue,
+        ].map((line, i) => (
+          <p key={i} className={i % 2 ? "answer" : "question"}>
+            <span className="sr-only">{i % 2 ? `${t.title}: ` : "› "}</span>
+            <bdi>{line}</bdi>
           </p>
         ))}
       </div>
+      {chat && m.warning && <p role="alert">{m.warning}</p>}
+      <Activity model={m} />
+    </div>
+  );
+}
+
+function Activity({ model: m }: { model: Model }) {
+  return (
+    <>
       {m.busy && <button onClick={m.cancel}>{t.cancel}</button>}
       <p role="status">
         {m.busy &&
@@ -572,6 +603,46 @@ export function Coach({
           </ol>
         </details>
       )}
+    </>
+  );
+}
+
+export function Chat({
+  model: m,
+  reply,
+  visible,
+}: {
+  model: Model;
+  reply: LibraryReply;
+  visible: boolean;
+}) {
+  const view = reply.board.view;
+  const info = view?.effects && explanation(view.effects);
+  return (
+    <section id="mode-coach" className="chat" aria-label={t.title}>
+      <h2>{t.title}</h2>
+      {!info && view?.temporary && !m.saved && !m.dialogue.length ? (
+        <p>{text.chatStart}</p>
+      ) : (
+        visible && <Messages model={m} chat />
+      )}
+      <fieldset disabled={m.blocked}>
+        {info && (
+          <>
+            <button
+              onClick={() =>
+                m.discuss(text.askMove, `${info.idea} ${info.pros}`)
+              }
+            >
+              {text.askMove}
+            </button>
+            <button onClick={() => m.discuss(text.askRisk, info.cons)}>
+              {text.askRisk}
+            </button>
+          </>
+        )}
+        <PositionPrompt model={m} view={view} />
+      </fieldset>
     </section>
   );
 }

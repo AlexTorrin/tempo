@@ -2,6 +2,7 @@ import type { WorkspaceView } from "../../src/shared/ipc";
 
 const rootFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 export const rootView: WorkspaceView = {
+  effects: null,
   temporary: false,
   revision: "1",
   game: "1",

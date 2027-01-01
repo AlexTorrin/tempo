@@ -131,7 +131,7 @@ main {
   margin: 0 auto;
   padding: clamp(16px, 4vw, 36px);
 }
-.games:has(.opened) {
+.games:has(> div:not([hidden]) > .opened) {
   width: min(100%, 1348px);
   padding: 12px;
 }
@@ -139,9 +139,10 @@ main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+  --available: max(360px, 100dvh - 336px);
 }
 .rail {
-  height: clamp(480px, 82dvh, 960px);
+  height: max(520px, 100dvh - 50px);
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--card);
@@ -183,35 +184,92 @@ main {
 .rail-content button:hover {
   background: var(--accent);
 }
-.board-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+.workspace.opened {
+  margin-bottom: 0;
 }
-.board-heading button {
+.move-comment {
+  padding-bottom: 16px;
+}
+.move-comment b {
+  color: var(--foreground);
+}
+#mode-analysis > button {
   color: var(--accent-foreground);
-  padding: 6px 8px;
-  gap: 6px;
+  padding-inline: 0;
 }
-.board-instructions {
-  display: flex;
-  gap: 8px;
-  font-size: 13px;
-  margin-block: 12px;
-}
-.board-instructions svg {
-  flex: none;
+.rail-content .engine {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
 }
 .opened .board-column {
-  width: min(100%, clamp(360px, 100dvh - 196px, 920px));
+  width: min(100%, max(520px, var(--available)));
   justify-self: center;
   min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  align-items: center;
+  column-gap: 8px;
 }
 .opened .board-column .board-surface {
+  width: min(100%, var(--available));
+  margin-top: 0;
+}
+.opened .board-column > :is(fieldset, [role="alert"], [role="group"]) {
+  width: 100%;
+}
+.opened .board-column .move-entry {
+  flex: 1 1 248px;
+  margin: 4px 0;
+}
+.position-details {
+  order: 2;
+  font-size: 12px;
+}
+.chat {
   width: 100%;
   margin-top: 8px;
+  height: 164px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.chat h2 {
+  font-size: 14px;
+}
+.chat fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  overflow: auto;
+  gap: 8px;
+}
+.chat button {
+  padding: 4px 8px;
+  font-size: 13px;
+  color: var(--accent-foreground);
+  background: var(--accent);
+}
+.conversation {
+  overflow: auto;
+}
+.workspace .chat [role="log"] {
+  padding: 0;
+  border: none;
+}
+.chat :is(.answer, .question) {
+  width: fit-content;
+  max-width: 90%;
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--foreground);
+  padding: 4px 8px;
+  margin-block: 4px;
+}
+.chat .question {
+  margin-left: auto;
+  background: var(--accent);
 }
 .board-column .position-fen {
   font-size: 12px;
@@ -238,9 +296,6 @@ main {
 @container (min-width: 786px) {
   .opened {
     grid-template-columns: minmax(360px, 1fr) 360px;
-  }
-  .opened + #mode-games {
-    margin-right: 376px;
   }
 }
 .overview,
@@ -497,9 +552,6 @@ main {
 .games .move-list button:disabled {
   opacity: 1;
 }
-.workspace [role="log"] p:nth-child(odd) {
-  color: var(--muted);
-}
 .workspace details ol {
   font-variant-numeric: tabular-nums;
 }
@@ -645,12 +697,6 @@ dd {
   margin-bottom: 12px;
 }
 @media (max-width: 720px) {
-  .board-heading h2 {
-    font-size: 16px;
-  }
-  .board-heading button {
-    padding-inline: 0;
-  }
   nav {
     height: auto;
     flex: none;

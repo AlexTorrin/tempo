@@ -98,6 +98,7 @@ fn step(step: game_library::BoardStep) -> WorkspaceStep {
 
 #[derive(Serialize, TS)]
 pub struct WorkspaceView {
+    effects: Option<MoveEffects>,
     temporary: bool,
     revision: String,
     game: String,
@@ -115,6 +116,81 @@ pub struct WorkspaceView {
     variations: Option<Vec<(String, WorkspaceStep, String)>>,
     children: Vec<WorkspaceStep>,
     comments: String,
+}
+
+#[derive(Serialize, TS, Default)]
+pub struct MoveEffects {
+    cover_lost: Vec<String>,
+    gained: Vec<String>,
+    lost: Vec<String>,
+    targets: Vec<String>,
+    defended: Vec<String>,
+    replies: Vec<String>,
+}
+
+fn effects(mut line: chess_core::GameLine) -> Option<MoveEffects> {
+    use chess_knowledge::{Key, Side};
+    use std::collections::BTreeMap;
+    let played = line.undo().ok()?;
+    let diff = chess_knowledge::compare(0, &line, &played.uci).ok()?;
+    let mover = if line.current().white_to_move() {
+        Side::White
+    } else {
+        Side::Black
+    };
+    let mut control = BTreeMap::<String, i32>::new();
+    let mut result = MoveEffects::default();
+    let destination = &played.uci[2..4];
+    for change in diff.changes {
+        let key = change.id.key;
+        match &key {
+            Key::Structure {
+                side,
+                feature: chess_knowledge::Structure::KingCover { king, pawn },
+            } if *side == mover
+                && change.after.is_none()
+                && !played.san.starts_with("O-O")
+                && !played.san.starts_with('K') =>
+            {
+                result.cover_lost.push(format!("{king} · {pawn}"));
+            }
+            Key::Attacks { from, to, .. } if key.affected_side() == mover => {
+                *control.entry(to.clone()).or_default() +=
+                    if change.after.is_some() { 1 } else { -1 };
+                if from == destination && change.after.is_some() {
+                    result.targets.push(to.clone());
+                }
+            }
+            Key::Defends { from, to, .. } if from == destination && change.after.is_some() => {
+                result.defended.push(to.clone());
+            }
+            Key::LegalCapture { square, uci, .. }
+                if square == destination && change.after.is_some() =>
+            {
+                result.replies.push(uci.clone());
+            }
+            _ => {}
+        }
+    }
+    for (square, count) in control {
+        if count > 0 {
+            result.gained.push(square);
+        } else if count < 0 {
+            result.lost.push(square);
+        }
+    }
+    Some(result)
+}
+
+fn temporary_effects(view: &game_library::TemporaryView) -> Option<MoveEffects> {
+    let mut line = chess_core::GameLine::default();
+    for step in view.path.iter().skip(1) {
+        line.play_san(step.san.as_deref()?).ok()?;
+    }
+    if line.current().fen() != view.position.fen {
+        return None;
+    }
+    effects(line)
 }
 
 #[derive(Serialize, TS)]
@@ -139,6 +215,7 @@ pub fn reply(state: BoardState) -> WorkspaceReply {
         view: state
             .view
             .map(|v| WorkspaceView {
+                effects: v.replay().and_then(effects),
                 temporary: false,
                 revision: v.revision.to_string(),
                 game: v.game.to_string(),
@@ -176,6 +253,7 @@ fn temporary(v: game_library::TemporaryView, revision: i64) -> WorkspaceView {
         }
     }
     WorkspaceView {
+        effects: temporary_effects(&v),
         temporary: true,
         revision: revision.to_string(),
         // Presentation-only values: a temporary board has no database identity.
@@ -206,6 +284,25 @@ fn temporary(v: game_library::TemporaryView, revision: i64) -> WorkspaceView {
 mod tests {
     use crate::library::{LibraryRequest, handle};
     use serde_json::json;
+
+    #[test]
+    fn move_effects_require_a_replayed_move_and_distinguish_legal_replies() {
+        let mut line = chess_core::GameLine::default();
+        assert!(super::effects(line.clone()).is_none());
+        line.play_uci("e2e4").unwrap();
+        let e4 = super::effects(line.clone()).unwrap();
+        assert!(e4.gained.contains(&"d5".to_string()));
+        assert!(!e4.lost.contains(&"d3".to_string()));
+        assert!(!e4.cover_lost.is_empty());
+        assert!(e4.replies.is_empty());
+        line.play_uci("d7d5").unwrap();
+        assert!(
+            super::effects(line)
+                .unwrap()
+                .replies
+                .contains(&"e4d5".to_string())
+        );
+    }
 
     #[tokio::test]
     async fn default_board_ipc_is_legal_session_local_and_saved_only_on_request() {

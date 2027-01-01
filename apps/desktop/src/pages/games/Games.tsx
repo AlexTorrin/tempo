@@ -14,7 +14,7 @@ import {
 import { Accounts } from "./Accounts";
 import { Browse } from "./Browse";
 import { Board } from "./Board";
-import { Coach, useCoach } from "./Coach";
+import { Chat, Coach, useCoach } from "./Coach";
 
 const initialQuery: SearchInput = {
   player: "",
@@ -516,22 +516,13 @@ function Totals({ reply }: { reply?: LibraryReply }) {
   );
 }
 
-function Workspace({
-  library: l,
-  analysis,
-}: {
-  library: Model;
-  analysis?: boolean;
-}) {
-  const coach = l.reply && <Coach model={l.coach} reply={l.reply} />;
+function Workspace({ library: l, chat }: { library: Model; chat: boolean }) {
   return (
     <>
-      {!l.reply?.board?.view && coach}
       {l.reply?.board && (
         <Board
           secondaryActions={<TemporarySave library={l} />}
-          coachPanel={coach}
-          analysis={analysis}
+          coachPanel={<Chat visible={chat} model={l.coach} reply={l.reply} />}
           coach={l.coach}
           state={l.reply.board}
           pending={l.lanes.board.pending}
@@ -546,64 +537,118 @@ function Workspace({
 
 export function Games({
   library: l,
-  analysis,
+  mode = "games",
+  analyze,
 }: {
   library: Model;
-  analysis?: boolean;
+  mode?: string;
+  analyze?: () => void;
 }) {
+  const catalog =
+    mode === "games" ||
+    (mode === "analysis" && !l.reply?.board?.view && !!l.reply);
+  const coach = mode === "coach";
+  const library = {
+    ...l,
+    board(action: WorkspaceAction) {
+      l.board(action);
+      analyze?.();
+    },
+  };
+  useEffect(() => {
+    if (mode === "coach" && l.coach.lesson) analyze?.();
+  }, [mode, l.coach.lesson, analyze]);
   return (
     <div className="games">
-      <Workspace library={l} analysis={analysis} />
-      <div id="mode-games" tabIndex={-1}>
-        <SourceActions library={l} />
-        <div className="overview">
-          <Totals reply={l.reply} />
-          <span>
-            <HardDrive size={16} aria-hidden />
-            {text.local}
-          </span>
-        </div>
-        <Browse library={l} />
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            const raw = new FormData(event.currentTarget).get("notation");
-            l.submit(typeof raw === "string" ? raw : "");
-          }}
-        >
-          <h2>{text.importTitle}</h2>
-          <fieldset disabled={l.lanes.library.pending || !l.reply}>
-            <Editor library={l} />
-          </fieldset>
-          {l.lanes.library.failure && (
-            <p role="alert">{l.lanes.library.failure}</p>
-          )}
-          <button
-            className="submit"
-            disabled={l.lanes.library.pending}
-            type="submit"
-          >
-            <Import aria-hidden />
-            {l.lanes.library.failure === text.failed ? text.retry : text.save}
-          </button>
-        </form>
-        <div role="status" aria-live="polite">
-          {l.lanes.library.pending && (l.reply ? text.saving : text.loading)}
-          {l.reply && l.report && <Report reply={l.reply} label={l.report} />}
-        </div>
-        {l.reply?.accounts && (
-          <Accounts
-            statusFailed={l.statusFailed}
-            reply={l.reply}
-            pending={l.lanes.accounts.pending}
-            failure={l.lanes.accounts.failure}
-            retry={l.retryAccount}
-            refreshing={l.refreshing}
-            act={l.act}
-          />
-        )}
+      <div hidden={mode !== "analysis"}>
+        <Workspace library={l} chat={!coach} />
+      </div>
+      {!l.reply && !catalog && <LibraryStatus library={l} />}
+      {coach && l.reply && <Coach model={l.coach} reply={l.reply} />}
+      <div id="mode-games" hidden={!catalog} tabIndex={-1}>
+        <Catalog library={library} />
       </div>
     </div>
+  );
+}
+
+function LibraryStatus({ library: l }: { library: Model }) {
+  if (!l.lanes.library.failure) return <p role="status">{text.loading}</p>;
+  return (
+    <div role="alert">
+      {l.lanes.library.failure}
+      <button onClick={() => l.submit("")}>{text.retry}</button>
+    </div>
+  );
+}
+
+function DefaultAction({ library: l }: { library: Model }) {
+  const view = l.reply?.board?.view;
+  return (
+    view &&
+    !view.temporary && (
+      <button
+        disabled={l.lanes.board.pending}
+        onClick={() => l.board("Default")}
+      >
+        {text.defaultBoard}
+      </button>
+    )
+  );
+}
+
+function Catalog({ library: l }: { library: Model }) {
+  return (
+    <>
+      <DefaultAction library={l} />
+      <SourceActions library={l} />
+      <div className="overview">
+        <Totals reply={l.reply} />
+        <span>
+          <HardDrive size={16} aria-hidden />
+          {text.local}
+        </span>
+      </div>
+      <Browse library={l} />
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          const raw = new FormData(event.currentTarget).get("notation");
+          l.submit(typeof raw === "string" ? raw : "");
+        }}
+      >
+        <h2>{text.importTitle}</h2>
+        <fieldset disabled={l.lanes.library.pending || !l.reply}>
+          <Editor library={l} />
+        </fieldset>
+        {l.lanes.library.failure && (
+          <p role="alert">{l.lanes.library.failure}</p>
+        )}
+        <button
+          className="submit"
+          disabled={l.lanes.library.pending}
+          type="submit"
+        >
+          <Import aria-hidden />
+          {l.lanes.library.failure === text.failed ? text.retry : text.save}
+        </button>
+      </form>
+      <div role="status" aria-live="polite">
+        {l.lanes.library.pending && (l.reply ? text.saving : text.loading)}
+        {l.reply && l.report && <Report reply={l.reply} label={l.report} />}
+      </div>
+      {l.reply?.accounts && (
+        <Accounts
+          statusFailed={l.statusFailed}
+          reply={l.reply}
+          pending={l.lanes.accounts.pending}
+          failure={l.lanes.accounts.failure}
+          retry={l.retryAccount}
+          refreshing={l.refreshing}
+          act={l.act}
+        />
+      )}
+    </>
   );
 }
 

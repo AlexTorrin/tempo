@@ -197,6 +197,7 @@ macro_rules! commands {
                 format!("export {}", board::WorkspaceAction::decl(&config)),
                 board::WorkspaceNotice::decl(&config),
                 board::WorkspaceStep::decl(&config),
+                board::MoveEffects::decl(&config),
                 format!("export {}", board::WorkspaceView::decl(&config)),
                 format!("export {}", board::WorkspaceReply::decl(&config)),
                 <$input>::decl(&config), library::Notice::decl(&config),

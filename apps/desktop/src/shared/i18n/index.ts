@@ -3,11 +3,30 @@ export { models } from "./models";
 export { coach } from "./coach";
 const en = {
   defaultBoard: "Temporary board",
+  moveComment: "Move comment",
+  engineDetails: "Stockfish and game review",
+  chooseMove: "Play or select a move to see what changed.",
+  idea: "Idea",
+  pros: "Pros",
+  cons: "Cons",
+  targets: "The moved piece covers",
+  defended: "The piece supports",
+  centerIdea: "Increase pressure on the center",
+  gained: "More control over",
+  lost: "Less control over",
+  coverLost: "Reduced pawn cover near the king",
+  replies: "The opponent can capture the moved piece",
+  noChange: "No clear change found.",
+  suggestion: "Coach suggestion",
+  askMove: "What changed?",
+  askRisk: "What should I watch for?",
+  chatStart: "Play a move to discuss it here.",
+  chatReady: "Which part of the move would you like to discuss?",
   defaultHelp:
     "Unsaved hypotheses stay in this app session only. Restarting or opening a source discards them. Save all branches explicitly to keep them.",
   saveTemporary: "Save as game",
   TemporarySaved:
-    "Saved in the library. Open the saved game below to analyze it or use the coach. Later temporary moves are not saved automatically.",
+    "Saved in the library. Open the game in Games for Stockfish analysis. Later moves are not saved automatically.",
   TemporarySaveFailed:
     "Could not save this line. Moves are retained. Check disk space and retry.",
   saveBeforeAnalysis:
@@ -269,7 +288,7 @@ const en = {
   analysis: "Analysis",
   evaluation: "Position evaluation",
   noEvaluation: "No engine evaluation",
-  splitRail: "Moves and coach split",
+  splitRail: "Moves and comment split",
   settings: "Settings",
   backups: "Library backups",
   backupHint:
@@ -307,11 +326,31 @@ const en = {
 
 const ru: Partial<typeof en> = {
   defaultBoard: "Временная доска",
+  moveComment: "Комментарий к ходу",
+  engineDetails: "Stockfish и разбор партии",
+  chooseMove:
+    "Сделайте ход или выберите его в истории, чтобы увидеть изменения.",
+  idea: "Идея",
+  pros: "Плюсы",
+  cons: "Минусы",
+  targets: "Фигура теперь контролирует",
+  defended: "Фигура поддерживает свои фигуры на полях",
+  centerIdea: "Усилить давление на центр",
+  gained: "Усилен контроль полей",
+  lost: "Ослаблен контроль полей",
+  coverLost: "Ослаблено пешечное прикрытие короля",
+  replies: "Соперник может взять ходившую фигуру",
+  noChange: "Явных изменений не найдено.",
+  suggestion: "Предложение тренера",
+  askMove: "Что изменилось?",
+  askRisk: "Какие риски?",
+  chatStart: "Сделайте ход, чтобы обсудить его здесь.",
+  chatReady: "Что разберём в этом ходе?",
   defaultHelp:
     "Несохранённые гипотезы живут только в этом сеансе приложения. Перезапуск или открытие источника удаляет их. Чтобы оставить все ветки, сохраните их явно.",
   saveTemporary: "Сохранить как партию",
   TemporarySaved:
-    "Сохранено в библиотеке. Откройте сохранённую партию ниже для анализа и тренера. Последующие временные ходы не сохраняются автоматически.",
+    "Сохранено в библиотеке. Откройте партию в разделе «Партии» для разбора Stockfish. Следующие ходы не сохраняются автоматически.",
   TemporarySaveFailed:
     "Не удалось сохранить вариант. Ходы сохранены в сеансе. Проверьте место на диске и повторите.",
   saveBeforeAnalysis:
@@ -580,7 +619,7 @@ const ru: Partial<typeof en> = {
   analysis: "Анализ",
   evaluation: "Оценка позиции",
   noEvaluation: "Нет оценки движка",
-  splitRail: "Высота панелей ходов и тренера",
+  splitRail: "Высота панелей ходов и комментария",
   settings: "Настройки",
   backups: "Резервные копии библиотеки",
   backupHint:

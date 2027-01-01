@@ -46,6 +46,9 @@ function engineReply(args: unknown, result: unknown) {
 
 async function openAnalysis(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole("button", { name: "Анализ" }));
+  const details = screen.queryByText("Stockfish и разбор партии");
+  if (details?.getAttribute("aria-expanded") === "false")
+    await user.click(details);
 }
 
 async function configureEngine(user: ReturnType<typeof userEvent.setup>) {
@@ -95,6 +98,7 @@ test("coach asks for an ambiguous account and reloads the opened source", async 
       Promise.resolve({ ...reply(args), accounts }),
     );
   render(<App />);
+  await user.click(screen.getByRole("button", { name: "Тренер" }));
   const loss = await screen.findByText(
     "Открой моё последнее поражение в рапиде",
   );
@@ -153,6 +157,7 @@ test("recover a saved branch, fork by turn ID and keep archived text inert", asy
     });
   });
   render(<App />);
+  await user.click(screen.getByRole("button", { name: "Тренер" }));
   const list = await screen.findByText("Сохранённые диалоги");
   await user.click(list);
   await screen.findByText(/Не удалось подтвердить изменение/);
@@ -215,6 +220,7 @@ test("coach recovers, shows evidence and exits the verified preview with Escape"
   await screen.findByText(/Сравните две позиции/);
   await openAnalysis(user);
   await user.click(screen.getByRole("button", { name: "Тренер" }));
+  await openAnalysis(user);
   screen.getByText(/Сравните две позиции/);
   screen.getByText(/board.annotate/);
   screen.getByText(/e4 \(e2e4\)/);
@@ -651,6 +657,7 @@ test("previous examples render inert notes, handle stale links and open by note 
     return Promise.resolve({ ...input, result: results.shift() });
   });
   render(<App />);
+  await user.click(screen.getByRole("button", { name: "Тренер" }));
   await user.click(await screen.findByText("Найти предыдущие примеры"));
   await screen.findByText(/Выводов с такой фразой/);
   await user.type(
@@ -728,7 +735,7 @@ test("partial review withholds scores, retries refresh and ignores a late report
   expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
     input: { action: { Analyze: { pass: { Refresh: { node: "s:4" } } } } },
   });
-  await user.click(screen.getByText("Перевернуть доску"));
+  await user.click(screen.getByRole("button", { name: "1 · d4 · Из PGN" }));
   await act(async () => {
     finish();
     await Promise.resolve();
@@ -764,7 +771,7 @@ test("board navigation cancels the exact search and ignores late replies", async
   await openAnalysis(user);
   await user.click(screen.getByText("Анализировать позицию"));
   screen.getByText("Остановить анализ");
-  await user.click(screen.getByText("Перевернуть доску"));
+  await user.click(screen.getByRole("button", { name: "1 · d4 · Из PGN" }));
   await screen.findByText(/Чёрные снизу/);
   expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
     input: { revision: "1", action: { Cancel: { target } } },
@@ -836,7 +843,7 @@ test("engine retry keeps the budget and board, shows mate separately and clears 
     "Оценка за белых · Мат -3 · #42",
   );
   await openAnalysis(user);
-  await user.click(screen.getByText("Перевернуть доску"));
+  await user.click(screen.getByRole("button", { name: "1 · d4 · Из PGN" }));
   await screen.findByText(/Чёрные снизу/);
   expect(screen.queryByText("Мат -3")).toBeNull();
   await vi.waitFor(() =>
@@ -871,6 +878,7 @@ test("keyboard collection and export actions use the acknowledged source and ret
       Promise.resolve({ ...reply(args), exported: "/local/tempo.pgn" }),
     );
   render(<App />);
+  await user.click(screen.getByRole("button", { name: "Партии" }));
   const field = await screen.findByLabelText(
     "Новая или существующая коллекция",
   );
@@ -939,7 +947,8 @@ test("one move list selects exact occurrences and labels retained hypotheses", a
   expect(current.getAttribute("aria-label")).toBe("1 · c4 · Гипотеза");
   expect(current.textContent).toContain("c4");
   expect(current.classList.contains("hypothesis-move")).toBe(true);
-  within(list).getByText("Гипотеза");
+  expect(within(list).queryByText("Гипотеза")).toBeNull();
+  screen.getByText("c4 · Гипотеза");
   screen.getByText(selected.fen);
   const first = within(list).getByRole("button", { name: "Начальная позиция" });
   first.focus();
@@ -1081,15 +1090,15 @@ test("coach request in flight does not lock the board", async () => {
     expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
       input: { action: "Progress" },
     });
-    const flip = screen.getByRole("button", { name: "Перевернуть доску" });
-    expect(flip.matches(":disabled")).toBe(false);
-    await user.click(flip);
+    const move = screen.getByRole("button", { name: "1 · d4 · Из PGN" });
+    expect(move.matches(":disabled")).toBe(false);
+    await user.click(move);
     screen.getByText(/Чёрные снизу/);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(800);
     });
     expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
-      input: { board: { action: "Flip" } },
+      input: { board: { action: { Select: { node: "s:3" } } } },
     });
   } finally {
     vi.useRealTimers();
@@ -1114,10 +1123,12 @@ test("library search does not lock the board and a stale library reply does not 
     );
   render(<App />);
   await screen.findByRole("region", { name: "Доска партии" });
+  await user.click(screen.getByRole("button", { name: "Партии" }));
   await user.click(screen.getByText("Найти"));
-  const flip = screen.getByRole("button", { name: "Перевернуть доску" });
-  expect(flip.matches(":disabled")).toBe(false);
-  await user.click(flip);
+  await openAnalysis(user);
+  const move = screen.getByRole("button", { name: "1 · d4 · Из PGN" });
+  expect(move.matches(":disabled")).toBe(false);
+  await user.click(move);
   await screen.findByText(/Чёрные снизу/);
   await act(async () => {
     resolveSearch(reply(vi.mocked(invoke).mock.calls[1][1]));
@@ -1190,6 +1201,7 @@ test.each(["1", "3"])(
         ),
       );
     render(<App />);
+    await user.click(screen.getByRole("button", { name: "Партии" }));
     await user.click(
       await screen.findByText("Остановить обновление и выключить сеть"),
     );
@@ -1201,7 +1213,8 @@ test.each(["1", "3"])(
       await Promise.resolve();
     });
     screen.getByText("Alice — Bob");
-    await user.click(screen.getByText("Перевернуть доску"));
+    await openAnalysis(user);
+    await user.click(screen.getByRole("button", { name: "1 · d4 · Из PGN" }));
     await screen.findByText(/Чёрные снизу/);
     screen.getByText("Alice — Bob");
     screen.getByText(/Сеть выключена/);
@@ -1226,13 +1239,15 @@ test("a board reply keeps the import report rows", async () => {
     );
   render(<App />);
   await screen.findByText(rootView.fen);
+  await user.click(screen.getByRole("button", { name: "Партии" }));
   await user.type(
     screen.getByPlaceholderText("1. e4 e5 2. Nf3 Nc6 *"),
     "1. e4 *",
   );
   await user.click(screen.getByText("Импортировать"));
   await screen.findByText(/1 — Сохранено/);
-  await user.click(screen.getByText("Перевернуть доску"));
+  await openAnalysis(user);
+  await user.click(screen.getByRole("button", { name: "1 · d4 · Из PGN" }));
   await screen.findByText(/Чёрные снизу/);
   screen.getByText(/1 — Сохранено/);
 });
@@ -1269,16 +1284,18 @@ test("account refresh does not lock the board", async () => {
       Promise.resolve(reply(args, { ...rootView, revision: "2", black: true })),
     );
   render(<App />);
+  await user.click(screen.getByRole("button", { name: "Партии" }));
   const refresh = await screen.findByRole("button", {
     name: "Обновить партии Lichess · Alice",
   });
   await user.click(refresh);
-  const flip = screen.getByRole("button", { name: "Перевернуть доску" });
-  expect(flip.matches(":disabled")).toBe(false);
-  await user.click(flip);
+  await openAnalysis(user);
+  const move = screen.getByRole("button", { name: "1 · d4 · Из PGN" });
+  expect(move.matches(":disabled")).toBe(false);
+  await user.click(move);
   await screen.findByText(/Чёрные снизу/);
   expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
-    input: { board: { action: "Flip" } },
+    input: { board: { action: { Select: { node: "s:3" } } } },
   });
 });
 
@@ -1297,9 +1314,9 @@ test("restored board has keyboard navigation and comments remain inert", async (
   expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
     input: { board: { revision: "1", action: "Forward" } },
   });
-  await user.click(screen.getByRole("button", { name: "Перевернуть доску" }));
+  await user.click(screen.getByRole("button", { name: "1 · d4 · Из PGN" }));
   expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
-    input: { board: { action: "Flip" } },
+    input: { board: { action: { Select: { node: "s:3" } } } },
   });
   const count = vi.mocked(invoke).mock.calls.length;
   screen.getByLabelText(/Ход в UCI/).focus();
@@ -1325,9 +1342,9 @@ test("failed moves preserve acknowledged FEN and draft; conflict and illegal rep
   await screen.findByRole("alert");
   expect(screen.getByLabelText("Текущая FEN").textContent).toBe(rootView.fen);
   screen.getByDisplayValue("e2e5");
-  const flip = screen.getByRole("button", { name: "Перевернуть доску" });
-  expect(flip).toHaveProperty("disabled", true);
-  await user.click(flip);
+  const move = screen.getByRole("button", { name: "1 · d4 · Из PGN" });
+  expect(move.matches(":disabled")).toBe(true);
+  await user.click(move);
   expect(invoke).toHaveBeenCalledTimes(2);
   await user.click(screen.getByRole("button", { name: "Восстановить доску" }));
   await screen.findByText(/Доска изменилась/);
@@ -1361,7 +1378,9 @@ test("an obsolete list selection cannot replace a newer snapshot", async () => {
   await screen.findByRole("region", { name: "Доска партии" });
   await user.click(screen.getByRole("button", { name: "1 · d4 · Из PGN" }));
   // A newer read can supersede an in-flight write response.
+  await user.click(screen.getByRole("button", { name: "Партии" }));
   await user.click(screen.getByRole("button", { name: "Найти" }));
+  await openAnalysis(user);
   await screen.findByText(/Чёрные снизу/);
   await act(() => {
     resolve(
