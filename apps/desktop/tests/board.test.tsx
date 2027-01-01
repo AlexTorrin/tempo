@@ -55,7 +55,7 @@ async function configureEngine(user: ReturnType<typeof userEvent.setup>) {
   expect(screen.queryByText("Выбрать Stockfish")).toBeNull();
   await user.click(await screen.findByText("Настроить Stockfish"));
   await user.click(await screen.findByText("Выбрать Stockfish"));
-  await screen.findByText("Программа выбрана для этого сеанса");
+  await screen.findByText("Выбор Stockfish сохранён");
 }
 
 const card = {
@@ -803,7 +803,10 @@ test("auto evaluation works with the review closed and disabling it cancels the 
   expect(
     screen.getByText("Stockfish и разбор партии").getAttribute("aria-expanded"),
   ).toBe("false");
-  await user.click(screen.getByRole("button", { name: "1 · e4 · Из PGN" }));
+  await user.click(within(lines).getAllByRole("button")[0]);
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: { board: { action: { Play: { uci: "e2e4" } } } },
+  });
   await screen.findByText("Считаю оценку…");
   expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
     input: { revision: "2", action: { Analyze: { pass: null, multipv: 5 } } },

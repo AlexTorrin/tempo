@@ -6,9 +6,12 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tokio::sync::Mutex;
 use ts_rs::TS;
+mod remembered;
 
 #[derive(Default)]
 pub struct Service {
+    pub preference: std::sync::OnceLock<PathBuf>,
+    restored: Mutex<(String, bool)>,
     pub coach: crate::coach::Host,
     pub accounts: crate::accounts::Accounts,
     pub selected: Mutex<Option<Selection>>,
@@ -171,6 +174,32 @@ async fn snapshot(db: &Library, revision: &str) -> Result<BoardView, EngineResul
 }
 
 impl Service {
+    pub async fn restore_engine(&self, db: &Library, session: &str) -> Option<String> {
+        let mut restored = self.restored.lock().await;
+        if restored.0 != session {
+            let mut selected = self.selected.lock().await;
+            *restored = (session.into(), false);
+            let file = self.preference.get()?;
+            let queue = remembered::load(file, db).await?;
+            *selected = Some(self.install(session, session, queue).await);
+            restored.1 = true;
+        }
+        restored.1.then(|| restored.0.clone())
+    }
+
+    async fn install(&self, session: &str, id: &str, queue: Queue) -> Selection {
+        self.accounts
+            .quick
+            .install(session.into(), queue.clone())
+            .await;
+        self.coach.reset().await;
+        Selection {
+            session: session.into(),
+            id: id.into(),
+            queue,
+        }
+    }
+
     pub(crate) async fn execute(
         &self,
         db: &Library,
@@ -215,20 +244,14 @@ impl Service {
             }
             let executable = path.canonicalize().map_err(|_| EngineResult::Reselect)?;
             let installation = Installation {
-                executable,
+                executable: executable.clone(),
                 networks: vec![],
             };
             let queue = Queue::pinned(installation, db.engine_cache(), 16, 512).await?;
-            self.accounts
-                .quick
-                .install(input.session.clone(), queue.clone())
-                .await;
-            self.coach.reset().await;
-            *selected = Some(Selection {
-                session: input.session.clone(),
-                id: input.request.clone(),
-                queue,
-            });
+            if let Some(file) = self.preference.get() {
+                remembered::save(file, executable, &queue).map_err(|_| EngineResult::Failed)?;
+            }
+            *selected = Some(self.install(&input.session, &input.request, queue).await);
             return Ok(EngineResult::Selected);
         };
         let installed = selected
@@ -352,9 +375,9 @@ async fn choose(window: tauri::WebviewWindow, english: bool) -> Result<PathBuf, 
     window.run_on_main_thread(move || {
         let Ok(parent) = parent.gtk_window() else { return };
         let (prompt, cancel, trust) = if english {
-            ("Absolute path to a trusted Stockfish executable with embedded weights only.\nAnalysis will run this program with your permissions.", "Cancel", "Trust this program")
+            ("Absolute path to a trusted Stockfish executable with embedded weights only.\nTempo will remember this file. Analysis runs it with your permissions.", "Cancel", "Trust this program")
         } else {
-            ("Полный путь к доверенному Stockfish со встроенными весами.\nПри анализе программа запустится с вашими правами.", "Отмена", "Доверять программе")
+            ("Полный путь к доверенному Stockfish со встроенными весами.\nTempo запомнит файл. При анализе он запустится с вашими правами.", "Отмена", "Доверять программе")
         };
         let dialog = Dialog::with_buttons(Some("Stockfish"), Some(&parent), DialogFlags::MODAL, &[(cancel, ResponseType::Cancel), (trust, ResponseType::Accept)]);
         let entry = Entry::new();
@@ -408,6 +431,49 @@ mod tests {
         assert_eq!(legal.san, ["c5", "Nf3"]);
         assert_eq!(legal.moves, ["c7c5", "g1f3"]);
         assert!(EngineLine::replay(&root, line("e2e4")).is_err());
+    }
+
+    #[tokio::test]
+    async fn restore_only_the_unchanged_native_selection() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Library::open(dir.path()).await.unwrap();
+        let file = dir.path().join("stockfish.json");
+        let path = dir.path().join("engine");
+        std::fs::write(&path, "trusted").unwrap();
+        let launch = || {
+            let service = Service::default();
+            service.preference.set(file.clone()).unwrap();
+            service
+        };
+        let original = launch();
+        assert!(original.restore_engine(&db, "first").await.is_none());
+        let input = EngineInput {
+            session: "first".into(),
+            request: "select".into(),
+            revision: db.workspace(None).await.unwrap().revision.to_string(),
+            action: EngineAction::Select { english: false },
+        };
+        assert!(matches!(
+            original
+                .execute(&db, &input, async { Ok(path.clone()) })
+                .await,
+            Ok(EngineResult::Selected)
+        ));
+        let restarted = launch();
+        assert_eq!(
+            restarted.restore_engine(&db, "second").await.as_deref(),
+            Some("second")
+        );
+        assert_eq!(
+            restarted.selected.lock().await.as_ref().unwrap().session,
+            "second"
+        );
+        std::fs::write(&path, "changed").unwrap();
+        assert!(launch().restore_engine(&db, "third").await.is_none());
+        std::fs::remove_file(path).unwrap();
+        assert!(launch().restore_engine(&db, "fourth").await.is_none());
+        std::fs::write(&file, "bad json").unwrap();
+        assert!(launch().restore_engine(&db, "fifth").await.is_none());
     }
 
     #[tokio::test]

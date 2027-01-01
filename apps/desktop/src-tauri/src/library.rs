@@ -164,6 +164,9 @@ pub struct Row {
 
 #[derive(Serialize, TS)]
 pub struct LibraryReply {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub restored_engine: Option<String>,
     progress: crate::background::Progress,
     accounts: Vec<AccountRow>,
     offline: bool,
@@ -174,7 +177,7 @@ pub struct LibraryReply {
     pub exported: Option<String>,
     collections: Vec<String>,
     request: String,
-    session: String,
+    pub session: String,
     revision: String,
     games: String,
     studies: String,
@@ -403,6 +406,7 @@ pub async fn dispatch(
     }
     let (summary, page) = db.browse(&search).await.map_err(|_| ())?;
     Ok(LibraryReply {
+        restored_engine: None,
         progress: accounts.progress(db).await?,
         accounts: crate::accounts::rows(db).await?,
         offline: accounts.offline(),

@@ -11,9 +11,9 @@ const limits = [
 
 const defaults = { threads: "1", hash: "16", multipv: "1", nodes: "20000" };
 
-function useSession(openSettings: () => void) {
+function useSession(openSettings: () => void, restored = "") {
   const [values, setValues] = useState(defaults);
-  const [selection, select] = useState("");
+  const [selection = restored, select] = useState<string>();
   const [automatic, setAutomatic] = useState(false);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
@@ -64,13 +64,15 @@ function useSession(openSettings: () => void) {
 const Session = createContext<ReturnType<typeof useSession> | null>(null);
 
 export function StockfishSession({
+  restored,
   children,
   openSettings,
 }: {
+  restored?: string;
   children: ReactNode;
   openSettings: () => void;
 }) {
-  const session = useSession(openSettings);
+  const session = useSession(openSettings, restored);
   return <Session.Provider value={session}>{children}</Session.Provider>;
 }
 

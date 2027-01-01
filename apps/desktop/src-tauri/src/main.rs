@@ -85,6 +85,8 @@ async fn local_library(app: tauri::AppHandle, input: LibraryRequest) -> Result<L
         None
     };
     let mut reply = library::dispatch(db, &service.accounts, input).await?;
+    drop(_exclusive);
+    reply.restored_engine = service.restore_engine(db, &reply.session).await;
     if let Some(pgn) = reply.pgn.take() {
         let directory = app.path().app_data_dir().map_err(|_| ())?.join("exports");
         let saved = tauri::async_runtime::spawn_blocking(move || {
@@ -111,6 +113,8 @@ macro_rules! commands {
                 .manage(OnceCell::<adapters::Library>::new())
                 .manage(Service::default())
                 .setup(|app| {
+                    let file = app.path().app_data_dir()?.join("stockfish.json");
+                    app.state::<Service>().preference.set(file).expect("initialize engine preference once");
                     background::launch(app.handle());
                     Ok(())
                 })

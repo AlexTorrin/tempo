@@ -202,7 +202,7 @@ test("Settings selects Stockfish before opening a game and retains the session o
   expect(screen.getByLabelText<HTMLInputElement>("Потоки").value).toBe("3");
   await user.click(screen.getByText("Выбрать Stockfish"));
   await screen.findByText("Отменено");
-  screen.getByText("Программа выбрана для этого сеанса");
+  screen.getByText("Выбор Stockfish сохранён");
 });
 
 test("default board submits Rust-guarded input, retains an illegal draft and labels temporary hypotheses", async () => {

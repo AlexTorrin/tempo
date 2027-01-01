@@ -281,7 +281,7 @@ done
     if not Atspi.EditableText.set_text_contents(field, str(executable)):
         raise RuntimeError("Cannot enter native engine selection")
     click(app, "Доверять программе")
-    wait_for(app, named("Программа выбрана для этого сеанса"))
+    wait_for(app, named("Выбор Stockfish сохранён"))
     click(app, "Анализ")
     return executable
 
@@ -521,8 +521,8 @@ with tempfile.TemporaryDirectory() as profile:
             wait_for(process, named("-0.5"))
             submit(process, "e2e5", "Нелегальный ход. Доска",
                    "Ход в UCI (e2e4, e7e8n)", "Сделать пробный ход")
-            submit(process, "e2e4", "1 · e4 · Гипотеза",
-                   "Ход в UCI (e2e4, e7e8n)", "Сделать пробный ход")
+            click(process, "Сделать первый ход: 1. e4, -0.1")
+            wait_for(process, named("1 · e4 · Гипотеза"))
             wait_for(process, named("+0.1"))
             wait_for(process, named("+0.5"))
             wait_for(process, named("1... c5 2."))
@@ -557,6 +557,9 @@ with tempfile.TemporaryDirectory() as profile:
             wait_for(process, named("Сохранить как партию"))
             wait_for(process, named("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"))
             wait_for(process, named("Белые снизу"))
+            click(process, "Автооценка")
+            wait_for(process, named("-0.5"))
+            click(process, "Автооценка")
             with sqlite3.connect(database) as db:
                 assert db.execute("SELECT count(*) FROM games").fetchone() == (1,)
                 assert db.execute("SELECT count(*) FROM nodes").fetchone() == (3,)

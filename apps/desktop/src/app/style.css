@@ -326,12 +326,20 @@ main {
   padding: 4px 12px 8px;
   margin: 0;
 }
-.engine-lines li {
+.engine-lines button {
+  width: 100%;
+  padding: 0;
+  gap: 0;
+  border-radius: 0;
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr);
   font-size: 13px;
   line-height: 26px;
   background: var(--background);
+}
+.engine-lines button:hover,
+.engine-lines button:hover b {
+  background: var(--accent);
 }
 .engine-lines b {
   text-align: center;
@@ -339,12 +347,13 @@ main {
   font-weight: 600;
 }
 .engine-lines span {
+  text-align: left;
   padding-inline: 8px;
   white-space: nowrap;
   overflow-x: auto;
   scrollbar-width: none;
 }
-.engine-lines span:focus-visible {
+.engine-lines button:focus-visible {
   outline-offset: -2px;
 }
 .evaluation [role="switch"]::after {

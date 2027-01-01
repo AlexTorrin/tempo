@@ -160,7 +160,8 @@ const en = {
     "Limits apply for this session. Automatic evaluation requests five lines. The configured line count applies to manual analysis and game review.",
   invalidLimits:
     "Enter whole numbers: threads 1–16, hash 1–512 MiB, lines 1–8, nodes 1–100,000,000.",
-  engineSelected: "Program selected for this session",
+  engineSelected: "Stockfish selection saved",
+  playFirst: "Play the first move",
   analyze: "Analyze position",
   again: "Retry analysis",
   stopEngine: "Stop analysis",
@@ -492,7 +493,8 @@ const ru: Partial<typeof en> = {
     "Лимиты действуют до конца сеанса. Автооценка запрашивает пять вариантов. Выбранное число вариантов относится к ручному анализу и разбору партии.",
   invalidLimits:
     "Введите целые числа: потоки 1–16, хеш 1–512 МиБ, варианты 1–8, узлы 1–100 000 000.",
-  engineSelected: "Программа выбрана для этого сеанса",
+  engineSelected: "Выбор Stockfish сохранён",
+  playFirst: "Сделать первый ход",
   analyze: "Анализировать позицию",
   again: "Повторить анализ",
   stopEngine: "Остановить анализ",

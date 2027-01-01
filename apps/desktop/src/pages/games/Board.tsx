@@ -524,6 +524,8 @@ export function Board({
         <Rail
           evaluation={
             <Evaluation
+              disabled={disabled}
+              play={(uci) => act({ Play: { uci } })}
               fen={view.fen}
               result={coach.active ? null : evidence.result}
               computing={evidence.computing}

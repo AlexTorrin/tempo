@@ -170,6 +170,14 @@ pub struct Queue {
 }
 
 impl Queue {
+    /// Identity captured at selection for an embedded-weights installation.
+    pub fn pinned_executable(&self) -> Option<[u8; 32]> {
+        match self.pin.as_deref()? {
+            [digest] => Some(*digest),
+            _ => None,
+        }
+    }
+
     /// Multi-search comparisons require a stable installation across tickets.
     pub fn is_pinned(&self) -> bool {
         self.pin.is_some()

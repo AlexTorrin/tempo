@@ -41,17 +41,29 @@ function notation(san: string[], white: boolean, move: number) {
     .join(" ");
 }
 
-function Lines({ run, move }: { run: Run; move: number }) {
+type PlayLine = { disabled: boolean; play: (uci: string) => void };
+function Lines({
+  run,
+  move,
+  play,
+  disabled,
+}: { run: Run; move: number } & PlayLine) {
   return (
     <ol className="engine-lines" aria-label={text.engineLines}>
       {run.lines.slice(0, lineCount).map((line) => {
         const moves = notation(line.san, run.white, move);
         return (
           <li key={line.moves[0]}>
-            <b>{scoreText(line.score, run.white)}</b>
-            <span tabIndex={0} title={moves} aria-label={moves}>
-              {figurine(moves)}
-            </span>
+            <button
+              type="button"
+              disabled={disabled}
+              aria-label={`${text.playFirst}: ${moves}, ${scoreText(line.score, run.white)}`}
+              onClick={() => play(line.moves[0])}
+              title={`${text.playFirst}: ${moves}`}
+            >
+              <b>{scoreText(line.score, run.white)}</b>
+              <span>{figurine(moves)}</span>
+            </button>
           </li>
         );
       })}
@@ -89,6 +101,8 @@ function EngineStatus({
 }
 
 export function Evaluation({
+  disabled,
+  play,
   result,
   computing,
   fen,
@@ -96,7 +110,7 @@ export function Evaluation({
   result: EngineResult | null;
   computing?: boolean;
   fen: string;
-}) {
+} & PlayLine) {
   const engine = useStockfish();
   const { automatic, ready } = engine;
   const run =
@@ -132,7 +146,14 @@ export function Evaluation({
         <button onClick={engine.openSettings}>{text.configureEngine}</button>
       )}
       {automatic && message && ready && <p role="status">{message}</p>}
-      {run && <Lines run={run} move={Number(fen.split(" ")[5])} />}
+      {run && (
+        <Lines
+          disabled={disabled}
+          play={play}
+          run={run}
+          move={Number(fen.split(" ")[5])}
+        />
+      )}
     </div>
   );
 }

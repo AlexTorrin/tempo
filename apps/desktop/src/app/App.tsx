@@ -73,7 +73,10 @@ export function App() {
             )}
           </header>
         )}
-        <StockfishSession openSettings={() => navigate("settings")}>
+        <StockfishSession
+          restored={library.reply?.restored_engine}
+          openSettings={() => navigate("settings")}
+        >
           {settings ? (
             <Settings library={library} />
           ) : (
