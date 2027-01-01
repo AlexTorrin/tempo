@@ -185,6 +185,8 @@ main {
   background: var(--accent);
 }
 .workspace.opened {
+  border: none;
+  padding: 13px;
   margin-bottom: 0;
 }
 .move-comment {

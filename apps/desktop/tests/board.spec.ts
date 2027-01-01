@@ -108,6 +108,12 @@ test("rail restores its split, stacks in order and keeps the opened position acr
   const split = rail.getByRole("separator");
   const moves = page.locator(".move-list");
   const coach = page.locator("#mode-coach");
+  await expect(page.locator(".workspace.opened")).toHaveCSS(
+    "border-width",
+    "0px",
+  );
+  await expect(surface.locator("cg-board")).toHaveCSS("border-radius", "6px");
+  await expect(rail).toHaveCSS("border-radius", "8px");
   await expect(rail).toHaveCSS("width", "360px");
   const box = await surface.boundingBox();
   expect(box?.width).toBe(box?.height);
