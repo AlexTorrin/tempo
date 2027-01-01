@@ -29,8 +29,6 @@ const en = {
     "Saved in the library. Open the game in Games for Stockfish analysis. Later moves are not saved automatically.",
   TemporarySaveFailed:
     "Could not save this line. Moves are retained. Check disk space and retry.",
-  saveBeforeAnalysis:
-    "Save as game and open it from the library to use Stockfish and the coach. No engine evaluation is available for this temporary line.",
   compareMove: "Compare move",
   closeDiff: "Close comparison",
   diffBoard: "Comparison board",
@@ -159,7 +157,7 @@ const en = {
   selectEngine: "Select Stockfish",
   configureEngine: "Configure Stockfish",
   limitHint:
-    "These limits apply to manual analysis and review for this session.",
+    "These limits apply to automatic evaluation, manual analysis and game review for this session.",
   invalidLimits:
     "Enter whole numbers: threads 1–16, hash 1–512 MiB, lines 1–8, nodes 1–100,000,000.",
   engineSelected: "Program selected for this session",
@@ -287,6 +285,8 @@ const en = {
   games: "Games",
   analysis: "Analysis",
   evaluation: "Position evaluation",
+  autoEvaluation: "Auto evaluation",
+  evaluating: "Evaluating…",
   noEvaluation: "No engine evaluation",
   splitRail: "Moves and comment split",
   settings: "Settings",
@@ -353,8 +353,6 @@ const ru: Partial<typeof en> = {
     "Сохранено в библиотеке. Откройте партию в разделе «Партии» для разбора Stockfish. Следующие ходы не сохраняются автоматически.",
   TemporarySaveFailed:
     "Не удалось сохранить вариант. Ходы сохранены в сеансе. Проверьте место на диске и повторите.",
-  saveBeforeAnalysis:
-    "Сохраните как партию и откройте её из библиотеки для Stockfish и тренера. У временного варианта пока нет оценки движка.",
   compareMove: "Сравнить ход",
   closeDiff: "Закрыть сравнение",
   diffBoard: "Доска сравнения",
@@ -489,7 +487,7 @@ const ru: Partial<typeof en> = {
   selectEngine: "Выбрать Stockfish",
   configureEngine: "Настроить Stockfish",
   limitHint:
-    "Лимиты действуют до конца сеанса для анализа позиции и разбора партии по запросу.",
+    "Лимиты действуют до конца сеанса для автооценки, ручного анализа позиции и разбора партии.",
   invalidLimits:
     "Введите целые числа: потоки 1–16, хеш 1–512 МиБ, варианты 1–8, узлы 1–100 000 000.",
   engineSelected: "Программа выбрана для этого сеанса",
@@ -618,6 +616,8 @@ const ru: Partial<typeof en> = {
   games: "Партии",
   analysis: "Анализ",
   evaluation: "Оценка позиции",
+  autoEvaluation: "Автооценка",
+  evaluating: "Считаю оценку…",
   noEvaluation: "Нет оценки движка",
   splitRail: "Высота панелей ходов и комментария",
   settings: "Настройки",

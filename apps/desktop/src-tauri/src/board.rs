@@ -182,7 +182,7 @@ fn effects(mut line: chess_core::GameLine) -> Option<MoveEffects> {
     Some(result)
 }
 
-fn temporary_effects(view: &game_library::TemporaryView) -> Option<MoveEffects> {
+pub(crate) fn temporary_line(view: &game_library::TemporaryView) -> Option<chess_core::GameLine> {
     let mut line = chess_core::GameLine::default();
     for step in view.path.iter().skip(1) {
         line.play_san(step.san.as_deref()?).ok()?;
@@ -190,7 +190,7 @@ fn temporary_effects(view: &game_library::TemporaryView) -> Option<MoveEffects> 
     if line.current().fen() != view.position.fen {
         return None;
     }
-    effects(line)
+    Some(line)
 }
 
 #[derive(Serialize, TS)]
@@ -253,7 +253,7 @@ fn temporary(v: game_library::TemporaryView, revision: i64) -> WorkspaceView {
         }
     }
     WorkspaceView {
-        effects: temporary_effects(&v),
+        effects: temporary_line(&v).and_then(effects),
         temporary: true,
         revision: revision.to_string(),
         // Presentation-only values: a temporary board has no database identity.

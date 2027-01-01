@@ -743,6 +743,68 @@ test("partial review withholds scores, retries refresh and ignores a late report
   expect(screen.queryByText("Спорная оценка")).toBeNull();
 });
 
+test("auto evaluation works with the review closed and disabling it cancels the selected ply", async () => {
+  const user = userEvent.setup();
+  const moved = {
+    ...rootView,
+    revision: "2",
+    node: "s:2",
+    path: [...rootView.path, rootView.children[0]],
+    children: [],
+  };
+  let target = "";
+  let finish: () => void = () => {
+    throw new Error("Missing search");
+  };
+  const score = {
+    Complete: {
+      id: "7",
+      white: true,
+      lines: [{ score: { Cp: 22 }, moves: ["e2e4"] }],
+    },
+  };
+  vi.mocked(invoke)
+    .mockImplementationOnce((_, args) => Promise.resolve(reply(args)))
+    .mockResolvedValueOnce({ version: "1", platform: "linux" })
+    .mockImplementationOnce((_, args) => engineReply(args, "Selected"))
+    .mockImplementationOnce((_, args) => engineReply(args, score))
+    .mockImplementationOnce((_, args) => Promise.resolve(reply(args, moved)))
+    .mockImplementationOnce(
+      (_, args) =>
+        new Promise((resolve) => {
+          target = (args as { input: { request: string } }).input.request;
+          finish = () => resolve(engineReply(args, score));
+        }),
+    )
+    .mockImplementationOnce((_, args) => engineReply(args, "Cancelled"));
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Настройки" }));
+  await user.click(await screen.findByText("Выбрать Stockfish"));
+  await user.click(screen.getByRole("button", { name: "Анализ" }));
+  const toggle = screen.getByRole("switch", { name: "Автооценка" });
+  await user.click(toggle);
+  await screen.findByText("Оценка за белых · 22 сП · #7");
+  expect(
+    screen.getByText("Stockfish и разбор партии").getAttribute("aria-expanded"),
+  ).toBe("false");
+  await user.click(screen.getByRole("button", { name: "1 · e4 · Из PGN" }));
+  await screen.findByText("Считаю оценку…");
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: { revision: "2", action: { Analyze: { pass: null } } },
+  });
+  await user.click(toggle);
+  expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
+    input: { revision: "2", action: { Cancel: { target } } },
+  });
+  await act(async () => {
+    finish();
+    await Promise.resolve();
+  });
+  expect(screen.getByLabelText("Оценка позиции").textContent).toBe(
+    "Нет оценки движка",
+  );
+});
+
 test("board navigation cancels the exact search and ignores late replies", async () => {
   const user = userEvent.setup();
   let finish: () => void = () => {

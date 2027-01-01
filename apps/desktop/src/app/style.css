@@ -283,7 +283,11 @@ main {
   color: var(--accent-foreground);
 }
 .evaluation {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   width: 100%;
   margin: 0 auto;
   padding: 8px;
@@ -291,6 +295,27 @@ main {
   background: var(--card);
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+.evaluation button {
+  font-size: 13px;
+  padding: 0 4px;
+  color: var(--accent-foreground);
+  gap: 8px;
+}
+.evaluation [role="switch"] {
+  margin-left: auto;
+}
+.evaluation [role="switch"]::after {
+  content: "";
+  width: 32px;
+  height: 18px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 9px center, white 6px, transparent 7px)
+    var(--muted);
+}
+.evaluation [aria-checked="true"]::after {
+  background: radial-gradient(circle at 23px center, white 6px, transparent 7px)
+    var(--grade-best);
 }
 .board-column .board-surface {
   margin-bottom: 4px;

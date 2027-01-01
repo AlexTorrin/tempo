@@ -74,6 +74,84 @@ function reply(
   };
 }
 
+test("auto evaluation selects the engine, follows the board, ignores late scores and stops on demand", async () => {
+  const user = userEvent.setup();
+  const searches: string[] = [];
+  const cancelled: string[] = [];
+  let finish: () => void = () => {
+    throw new Error("Missing search");
+  };
+  let first = "";
+  let view = temporary;
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "get_app_info") return { version: "1", platform: "linux" };
+    const { input } = args as {
+      input: {
+        request: string;
+        revision: string;
+        board?: unknown;
+        action: {
+          Select?: unknown;
+          Cancel?: { target: string };
+          Analyze?: { pass: null };
+        };
+      };
+    };
+    if (command === "local_library") {
+      if (input.board)
+        view = view === temporary ? moved : { ...temporary, revision: "2" };
+      return reply(args, view);
+    }
+    if (input.action.Select) return { ...input, result: "Selected" };
+    if (input.action.Cancel) {
+      cancelled.push(input.action.Cancel.target);
+      return { ...input, result: "Cancelled" };
+    }
+    expect(input.action.Analyze).toMatchObject({ pass: null, nodes: 20000 });
+    searches.push(input.revision);
+    const result = {
+      Complete: {
+        id: null,
+        white: input.revision === "0",
+        lines: [{ score: { Cp: 34 }, moves: ["e7e5"] }],
+      },
+    };
+    if (searches.length === 1) {
+      first = input.request;
+      return new Promise((resolve) => {
+        finish = () => resolve({ ...input, result });
+      });
+    }
+    if (searches.length === 2) return { ...input, result: "Busy" };
+    return { ...input, result };
+  });
+  render(<App />);
+  const toggle = () => screen.getByRole("switch", { name: "Автооценка" });
+  await screen.findByLabelText("Оценка позиции");
+  expect(toggle().getAttribute("aria-checked")).toBe("false");
+  await user.click(toggle());
+  await user.click(await screen.findByText("Выбрать Stockfish"));
+  await user.click(screen.getByRole("button", { name: "Анализ" }));
+  await screen.findByText("Считаю оценку…");
+  await user.type(screen.getByLabelText(/Ход в UCI/), "e2e4{Enter}");
+  await screen.findByText("Оценка за чёрных · 34 сП");
+  expect(cancelled).toEqual([first]);
+  expect(searches).toEqual(["0", "1", "1"]);
+  await act(async () => {
+    finish();
+    await Promise.resolve();
+  });
+  expect(screen.getByLabelText("Оценка позиции").textContent).toBe(
+    "Оценка за чёрных · 34 сП",
+  );
+  await user.click(toggle());
+  expect(toggle().getAttribute("aria-checked")).toBe("false");
+  screen.getByRole("region", { name: "Доска партии" }).focus();
+  await user.keyboard("{Home}");
+  await screen.findByText("Нет оценки движка");
+  expect(searches).toHaveLength(3);
+});
+
 test("Settings selects Stockfish before opening a game and retains the session on cancellation", async () => {
   const user = userEvent.setup();
   vi.mocked(invoke)

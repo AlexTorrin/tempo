@@ -64,7 +64,7 @@ def named(text):
 
 
 def click(app, label):
-    button = wait_for(app, lambda node: node.get_role() in (Atspi.Role.PUSH_BUTTON, Atspi.Role.TOGGLE_BUTTON)
+    button = wait_for(app, lambda node: node.get_role() in (Atspi.Role.PUSH_BUTTON, Atspi.Role.TOGGLE_BUTTON, Atspi.Role.CHECK_BOX)
                       and node.get_name() == label)
     if not button.do_action(0):
         raise RuntimeError(f"Cannot activate {label}")
@@ -219,7 +219,7 @@ def memory_after_restart(app, exports):
     print("Native memory: restored style, linked e4, searched, exported JSON, corrected, cancelled, forgot and reset")
 
 
-def engine_retry(app, directory):
+def select_fixture_engine(app, directory):
     executable = directory / "stockfish"
     executable.write_text("""#!/bin/sh
 cd "$(dirname "$0")" || exit 1
@@ -271,6 +271,11 @@ done
     click(app, "Доверять программе")
     wait_for(app, named("Программа выбрана для этого сеанса"))
     click(app, "Анализ")
+    return executable
+
+
+def engine_retry(app, directory):
+    executable = select_fixture_engine(app, directory)
     click(app, "Stockfish и разбор партии")
     click(app, "Анализировать позицию")
     wait_for(app, named("Анализ не удался"))
@@ -497,10 +502,17 @@ with tempfile.TemporaryDirectory() as profile:
     with subprocess.Popen([binary], env=env) as process:
         try:
             wait_for(process, named("Сохранить как партию"))
+            select_fixture_engine(process, Path(profile))
+            (Path(profile) / "retry").touch()
+            click(process, "Автооценка")
+            wait_for(process, named("Оценка за белых · -10 сП"))
             submit(process, "e2e5", "Нелегальный ход. Доска",
                    "Ход в UCI (e2e4, e7e8n)", "Сделать пробный ход")
             submit(process, "e2e4", "1 · e4 · Гипотеза",
                    "Ход в UCI (e2e4, e7e8n)", "Сделать пробный ход")
+            wait_for(process, named("Оценка за чёрных · -10 сП"))
+            assert (Path(profile) / "position").read_text().strip().endswith(" moves e2e4")
+            click(process, "Автооценка")
             wait_for(process, named("Усилить давление на центр"))
             click(process, "Какие риски?")
             wait_for(process, named("Ослаблено пешечное прикрытие"))

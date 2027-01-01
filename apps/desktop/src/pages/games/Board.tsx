@@ -16,6 +16,7 @@ import type {
 import { coach as t, text } from "../../shared/i18n";
 
 interface Model {
+  active?: boolean;
   coachPanel?: React.ReactNode;
   secondaryActions?: React.ReactNode;
   coach: ReturnType<typeof useCoach>;
@@ -155,7 +156,9 @@ function Position({
   arrow,
   overlay,
   chat,
+  computing,
 }: {
+  computing?: boolean;
   arrow?: string;
   overlay?: React.ReactNode;
   chat?: React.ReactNode;
@@ -184,7 +187,7 @@ function Position({
         onMove={move}
         {...markings(view, lesson, result, arrow)}
       />
-      {!lesson && <Evaluation result={result} />}
+      {!lesson && <Evaluation result={result} computing={computing} />}
       {overlay}
       {promotion.length > 0 && (
         <div role="group" aria-label={text.promotion}>
@@ -370,6 +373,7 @@ function boardKeys(
 }
 
 function CurrentPosition({
+  computing,
   coachPanel,
   result,
   coach,
@@ -377,6 +381,7 @@ function CurrentPosition({
   disabled,
   act,
 }: Pick<Model, "coach" | "act" | "coachPanel"> & {
+  computing: boolean;
   view: WorkspaceView;
   disabled: boolean;
   result: EngineResult | null;
@@ -385,6 +390,7 @@ function CurrentPosition({
   return (
     <>
       <Position
+        computing={computing && !preview}
         chat={coachPanel}
         result={preview ? null : result}
         view={view}
@@ -401,13 +407,16 @@ function useEvidence(view: WorkspaceView | null) {
   const [evidence, setEvidence] = useState<{
     revision: string;
     result: EngineResult | null;
+    computing: boolean;
   }>();
   const result =
     evidence && evidence.revision === view?.revision ? evidence.result : null;
   return {
     result,
-    setResult: (result: EngineResult | null) => {
-      if (view) setEvidence({ revision: view.revision, result });
+    computing:
+      !!evidence && evidence.revision === view?.revision && evidence.computing,
+    setResult: (result: EngineResult | null, computing = false) => {
+      if (view) setEvidence({ revision: view.revision, result, computing });
     },
   };
 }
@@ -433,7 +442,18 @@ function EmptyBoard({
   );
 }
 
+function canEvaluate(
+  coach: Model["coach"],
+  active: boolean,
+  unavailable: boolean,
+) {
+  return (
+    active && !unavailable && !coach.active && !coach.reading && !coach.lesson
+  );
+}
+
 export function Board({
+  active = true,
   coachPanel,
   secondaryActions,
   state,
@@ -487,8 +507,9 @@ export function Board({
               </div>
             )}
             <CurrentPosition
+              computing={evidence.computing}
               coachPanel={coachPanel}
-              result={view.temporary ? null : evidence.result}
+              result={evidence.result}
               coach={coach}
               view={view}
               disabled={disabled}
@@ -509,11 +530,12 @@ export function Board({
           act={act}
           suggestion={coach.active?.card.san}
         >
-          {!view.temporary && (
+          <div hidden={view.temporary}>
             <EngineDetails>
               <Analysis
                 {...evidence}
-                guided={!!coach.lesson}
+                showControls={!view.temporary && !coach.lesson}
+                automaticAllowed={canEvaluate(coach, active, unavailable)}
                 guide={(node, checkpoint) =>
                   void coach.guide({
                     Start: { node, checkpoint, record: view.record },
@@ -527,7 +549,7 @@ export function Board({
                 }}
               />
             </EngineDetails>
-          )}
+          </div>
         </Rail>
       </div>
     </section>

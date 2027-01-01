@@ -74,7 +74,7 @@ pub enum EngineResult {
     Terminal,
     Failed,
     Complete {
-        id: String,
+        id: Option<String>,
         cached: bool,
         name: String,
         white: bool,
@@ -118,12 +118,18 @@ impl From<Error> for EngineResult {
 
 impl From<engine::Run> for EngineResult {
     fn from(run: engine::Run) -> Self {
-        let iteration = run.evidence.iteration;
+        Self::complete(run.evidence, Some(run.id.to_string()), run.cached)
+    }
+}
+
+impl EngineResult {
+    fn complete(evidence: engine::Evidence, id: Option<String>, cached: bool) -> Self {
+        let iteration = evidence.iteration;
         Self::Complete {
-            id: run.id.to_string(),
-            cached: run.cached,
-            name: run.evidence.engine.name,
-            white: run.evidence.white_to_move,
+            id,
+            cached,
+            name: evidence.engine.name,
+            white: evidence.white_to_move,
             depth: iteration.depth,
             nodes: iteration.nodes.to_string(),
             lines: iteration
@@ -181,8 +187,7 @@ impl Service {
             multipv,
         } = &input.action
         else {
-            // Selecting a trusted executable needs a current workspace, but
-            // only analysis needs a saved source and replayable history.
+            // Selection is revision-scoped even on the unsaved board.
             let state = db.workspace(None).await.map_err(|_| EngineResult::Failed)?;
             if state.revision.to_string() != input.revision {
                 return Err(EngineResult::Stale);
@@ -278,8 +283,8 @@ async fn analyze(
     token: &CancellationToken,
     pass: Option<&ReviewPass>,
 ) -> Result<EngineResult, EngineResult> {
-    let view = snapshot(db, revision).await?;
     if let Some(pass) = pass {
+        let view = snapshot(db, revision).await?;
         db.review_pass(
             view.record,
             queue,
@@ -291,10 +296,29 @@ async fn analyze(
         .await?;
         return report(db, revision, view.record).await;
     }
-    job.line = view.replay().ok_or(EngineResult::Failed)?;
-    let result = queue.submit(Priority::Interactive, job, token).await;
-    snapshot(db, revision).await?;
-    Ok(result?.into())
+    let state = db.workspace(None).await.map_err(|_| EngineResult::Failed)?;
+    if state.revision.to_string() != revision {
+        return Err(EngineResult::Stale);
+    }
+    let result = if let Some(view) = state.view {
+        job.line = view.replay().ok_or(EngineResult::Failed)?;
+        queue
+            .submit(Priority::Interactive, job, token)
+            .await
+            .map(EngineResult::from)
+    } else {
+        let view = state.temporary.ok_or(EngineResult::Stale)?;
+        job.line = crate::board::temporary_line(&view).ok_or(EngineResult::Failed)?;
+        queue
+            .evaluate_unsaved(job, token)
+            .await
+            .map(|e| EngineResult::complete(e, None, false))
+    };
+    let current = db.workspace(None).await.map_err(|_| EngineResult::Failed)?;
+    if current.revision != state.revision {
+        return Err(EngineResult::Stale);
+    }
+    Ok(result?)
 }
 
 #[cfg(target_os = "linux")]
@@ -348,7 +372,7 @@ mod tests {
     use serde_json::json;
 
     #[tokio::test]
-    async fn selection_on_the_default_board_checks_revision_without_granting_analysis() {
+    async fn selection_on_the_default_board_checks_revision_without_granting_review() {
         let dir = tempfile::tempdir().unwrap();
         let db = Library::open(dir.path()).await.unwrap();
         let service = Service::default();

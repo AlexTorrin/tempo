@@ -151,7 +151,13 @@ pub enum Priority {
 struct Ticket {
     request: Request,
     cancel: CancellationToken,
-    reply: oneshot::Sender<Result<Run, Error>>,
+    transient: bool,
+    reply: oneshot::Sender<Result<Output, Error>>,
+}
+
+enum Output {
+    Stored(Run),
+    Transient(Evidence),
 }
 
 #[derive(Clone)]
@@ -242,6 +248,35 @@ impl Queue {
         request: Request,
         cancel: &CancellationToken,
     ) -> Result<Run, Error> {
+        match self.enqueue(priority, request, cancel, false).await? {
+            Output::Stored(run) => Ok(run),
+            Output::Transient(_) => Err(Error::Incomplete),
+        }
+    }
+
+    /// Use the same pinned worker and resource limits without reading or
+    /// persisting cache entries for an unsaved line.
+    pub async fn evaluate_unsaved(
+        &self,
+        request: Request,
+        cancel: &CancellationToken,
+    ) -> Result<Evidence, Error> {
+        match self
+            .enqueue(Priority::Interactive, request, cancel, true)
+            .await?
+        {
+            Output::Transient(evidence) => Ok(evidence),
+            Output::Stored(_) => Err(Error::Incomplete),
+        }
+    }
+
+    async fn enqueue(
+        &self,
+        priority: Priority,
+        request: Request,
+        cancel: &CancellationToken,
+        transient: bool,
+    ) -> Result<Output, Error> {
         let settings = request.settings;
         settings.validate()?;
         if settings.threads > self.threads || settings.hash_mib > self.hash_mib {
@@ -259,6 +294,7 @@ impl Queue {
             .try_send(Ticket {
                 request,
                 cancel,
+                transient,
                 reply,
             })
             .map_err(|err| match err {
@@ -327,7 +363,14 @@ async fn dispatch(
 }
 
 async fn execute(installation: &Selected, cache: &impl Cache, ticket: Ticket) -> Result<(), ()> {
-    let result = analyze(installation, cache, &ticket.request, &ticket.cancel).await;
+    let result = analyze(
+        installation,
+        cache,
+        &ticket.request,
+        &ticket.cancel,
+        ticket.transient,
+    )
+    .await;
     let failed_cleanup = matches!(result, Err(Error::Cleanup));
     let _ = ticket.reply.send(result);
     if failed_cleanup { Err(()) } else { Ok(()) }
@@ -346,7 +389,8 @@ async fn analyze(
     cache: &impl Cache,
     request: &Request,
     cancel: &CancellationToken,
-) -> Result<Run, Error> {
+    transient: bool,
+) -> Result<Output, Error> {
     check(cancel)?;
     let files = installation.identity().await?;
     if pin.as_ref().is_some_and(|expected| *expected != files) {
@@ -357,17 +401,18 @@ async fn analyze(
     let job = Job::new(&request.line, request.nodes, &candidates, settings.multipv)?;
     let key = compatibility(&files, settings, &job)?;
     check(cancel)?;
-    if !request.refresh
+    if !transient
+        && !request.refresh
         && let Some((id, value)) = cache.latest(&key).await?
         && let Some(evidence) = decode(&value, settings, &job)
     {
         check(cancel)?;
-        return Ok(Run {
+        return Ok(Output::Stored(Run {
             compatibility: key,
             id,
             evidence,
             cached: true,
-        });
+        }));
     }
     let evidence = search(
         &installation.executable,
@@ -382,6 +427,9 @@ async fn analyze(
         return Err(Error::Executable);
     }
     check(cancel)?;
+    if transient {
+        return Ok(Output::Transient(evidence));
+    }
     let value = serde_json::to_string(&evidence).map_err(|_| Error::Storage)?;
     let id = cache
         .append(Completed {
@@ -389,12 +437,12 @@ async fn analyze(
             value,
         })
         .await?;
-    Ok(Run {
+    Ok(Output::Stored(Run {
         compatibility: key,
         id,
         evidence,
         cached: false,
-    })
+    }))
 }
 
 fn compatibility(files: &[[u8; 32]], settings: Settings, job: &Job<'_>) -> Result<String, Error> {

@@ -516,13 +516,20 @@ function Totals({ reply }: { reply?: LibraryReply }) {
   );
 }
 
-function Workspace({ library: l, chat }: { library: Model; chat: boolean }) {
+function Workspace({
+  library: l,
+  active,
+}: {
+  library: Model;
+  active: boolean;
+}) {
   return (
     <>
       {l.reply?.board && (
         <Board
           secondaryActions={<TemporarySave library={l} />}
-          coachPanel={<Chat visible={chat} model={l.coach} reply={l.reply} />}
+          active={active}
+          coachPanel={<Chat visible={active} model={l.coach} reply={l.reply} />}
           coach={l.coach}
           state={l.reply.board}
           pending={l.lanes.board.pending}
@@ -561,7 +568,7 @@ export function Games({
   return (
     <div className="games">
       <div hidden={mode !== "analysis"}>
-        <Workspace library={l} chat={!coach} />
+        <Workspace library={l} active={mode === "analysis"} />
       </div>
       {!l.reply && !catalog && <LibraryStatus library={l} />}
       {coach && l.reply && <Coach model={l.coach} reply={l.reply} />}

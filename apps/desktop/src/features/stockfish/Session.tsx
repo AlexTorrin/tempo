@@ -14,6 +14,7 @@ const defaults = { threads: "1", hash: "16", multipv: "1", nodes: "20000" };
 function useSession(openSettings: () => void) {
   const [values, setValues] = useState(defaults);
   const [selection, select] = useState("");
+  const [automatic, setAutomatic] = useState(false);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
   const budget = {
@@ -44,6 +45,8 @@ function useSession(openSettings: () => void) {
     setPending(false);
   }
   return {
+    automatic,
+    setAutomatic,
     ready: Boolean(selection) && valid && !pending,
     values,
     setValues,
