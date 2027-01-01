@@ -78,6 +78,10 @@ const symbols: Record<string, string> = {
   N: "♘",
 };
 
+export function figurine(san: string) {
+  return san.replace(/[KQRBN]/g, (piece) => symbols[piece]);
+}
+
 function Variations({
   rows,
   offset,
@@ -157,8 +161,7 @@ export function Moves({
         className={step.hypothesis ? "hypothesis-move" : undefined}
         onClick={() => act({ Select: { node: step.node } })}
       >
-        {step.san?.replace(/[KQRBN]/g, (piece) => symbols[piece]) ??
-          text.firstPosition}
+        {step.san ? figurine(step.san) : text.firstPosition}
       </button>
     );
   }

@@ -228,12 +228,13 @@ read -r line
 echo 'id name Stockfish smoke'
 echo 'option name Hash type spin default 16 min 1 max 64'
 echo 'option name Threads type spin default 1 min 1 max 4'
-echo 'option name MultiPV type spin default 1 min 1 max 3'
+echo 'option name MultiPV type spin default 1 min 1 max 5'
 echo 'option name UCI_ShowWDL type check default false'
 echo uciok
 while read -r line; do
  case "$line" in
     isready) echo readyok ;;
+    'setoption name MultiPV value 5') five=yes ;;
     position*) position=$line; echo "$line" > position ;;
     'go nodes 20000'*)
         test -f retry || exit 1
@@ -254,6 +255,17 @@ while read -r line; do
         test "$move" = c7c5 && reply=' g1f3'
         test "$move" = e7e6 && reply=' d2d4'
         echo "info depth 3 multipv 1 score cp -10 wdl $wdl nodes 99 pv $move$reply"
+        if test "$five" = yes; then
+            case "$position" in
+                *'moves e2e4') alternatives='e7e5 e7e6 d7d5 g8f6' ;;
+                *) alternatives='d2d4 c2c4 g1f3 b1c3' ;;
+            esac
+            rank=1
+            for other in $alternatives; do
+                rank=$((rank+1))
+                echo "info depth 3 multipv $rank score cp -${rank}0 wdl $wdl nodes 99 pv $other"
+            done
+        fi
         echo "bestmove $move" ;;
     quit) exit 0 ;;
  esac
@@ -284,8 +296,8 @@ def engine_retry(app, directory):
     assert len((directory / "starts").read_text().splitlines()) == 2
     (directory / "retry").touch()
     click(app, "Повторить анализ")
-    wait_for(app, named("Оценка за чёрных"))
-    wait_for(app, named("e7e5"))
+    wait_for(app, named("+0.1"))
+    wait_for(app, named("1... e5"))
     click(app, "Анализировать позицию")
     wait_for(app, named("Из кэша"))
     assert len((directory / "starts").read_text().splitlines()) == 3
@@ -505,12 +517,15 @@ with tempfile.TemporaryDirectory() as profile:
             select_fixture_engine(process, Path(profile))
             (Path(profile) / "retry").touch()
             click(process, "Автооценка")
-            wait_for(process, named("Оценка за белых · -10 сП"))
+            wait_for(process, named("-0.1"))
+            wait_for(process, named("-0.5"))
             submit(process, "e2e5", "Нелегальный ход. Доска",
                    "Ход в UCI (e2e4, e7e8n)", "Сделать пробный ход")
             submit(process, "e2e4", "1 · e4 · Гипотеза",
                    "Ход в UCI (e2e4, e7e8n)", "Сделать пробный ход")
-            wait_for(process, named("Оценка за чёрных · -10 сП"))
+            wait_for(process, named("+0.1"))
+            wait_for(process, named("+0.5"))
+            wait_for(process, named("1... c5 2."))
             assert (Path(profile) / "position").read_text().strip().endswith(" moves e2e4")
             click(process, "Автооценка")
             wait_for(process, named("Усилить давление на центр"))

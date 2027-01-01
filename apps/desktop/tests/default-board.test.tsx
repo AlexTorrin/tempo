@@ -107,13 +107,19 @@ test("auto evaluation selects the engine, follows the board, ignores late scores
       cancelled.push(input.action.Cancel.target);
       return { ...input, result: "Cancelled" };
     }
-    expect(input.action.Analyze).toMatchObject({ pass: null, nodes: 20000 });
+    expect(input.action.Analyze).toMatchObject({
+      pass: null,
+      nodes: 20000,
+      multipv: 5,
+    });
     searches.push(input.revision);
     const result = {
       Complete: {
         id: null,
         white: input.revision === "0",
-        lines: [{ score: { Cp: 34 }, moves: ["e7e5"] }],
+        lines: [
+          { score: { Cp: 34 }, moves: ["e7e5", "g1f3"], san: ["e5", "Nf3"] },
+        ],
       },
     };
     if (searches.length === 1) {
@@ -134,21 +140,19 @@ test("auto evaluation selects the engine, follows the board, ignores late scores
   await user.click(screen.getByRole("button", { name: "Анализ" }));
   await screen.findByText("Считаю оценку…");
   await user.type(screen.getByLabelText(/Ход в UCI/), "e2e4{Enter}");
-  await screen.findByText("Оценка за чёрных · 34 сП");
+  await screen.findByText("1... e5 2. ♘f3");
   expect(cancelled).toEqual([first]);
   expect(searches).toEqual(["0", "1", "1"]);
   await act(async () => {
     finish();
     await Promise.resolve();
   });
-  expect(screen.getByLabelText("Оценка позиции").textContent).toBe(
-    "Оценка за чёрных · 34 сП",
-  );
+  expect(screen.getByLabelText("Оценка позиции").textContent).toBe("-0.34");
   await user.click(toggle());
   expect(toggle().getAttribute("aria-checked")).toBe("false");
   screen.getByRole("region", { name: "Доска партии" }).focus();
   await user.keyboard("{Home}");
-  await screen.findByText("Нет оценки движка");
+  expect(screen.getByLabelText("Оценка позиции").textContent).toBe("—");
   expect(searches).toHaveLength(3);
 });
 
@@ -232,9 +236,7 @@ test("default board submits Rust-guarded input, retains an illegal draft and lab
   ).toBe(true);
   expect(screen.queryByText(/Источник #/)).toBeNull();
   expect(screen.queryByText(/Настроить Stockfish/)).toBeNull();
-  expect(screen.getByLabelText("Оценка позиции").textContent).toContain(
-    "Нет оценки",
-  );
+  expect(screen.getByLabelText("Оценка позиции").textContent).toBe("—");
   const input = screen.getByLabelText(/Ход в UCI/);
   await user.type(input, "e2e5{Enter}");
   await screen.findByText(/Нелегальный ход. Доска/);
@@ -306,9 +308,7 @@ test("explicit save failure retains the line and retries only on request without
   screen.getByRole("region", { name: "Доска партии" });
   screen.getByText(moved.fen);
   expect(vi.mocked(invoke).mock.calls).toHaveLength(3);
-  expect(screen.getByLabelText("Оценка позиции").textContent).toContain(
-    "Нет оценки",
-  );
+  expect(screen.getByLabelText("Оценка позиции").textContent).toBe("—");
 });
 
 test("a late source reply cannot replace the default selection", async () => {

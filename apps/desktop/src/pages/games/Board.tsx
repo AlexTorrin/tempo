@@ -35,6 +35,7 @@ const notices = {
 };
 
 function Rail({
+  evaluation,
   suggestion,
   children,
   view,
@@ -42,6 +43,7 @@ function Rail({
   disabled,
   act,
 }: {
+  evaluation: React.ReactNode;
   suggestion?: string;
   children: React.ReactNode;
   view: WorkspaceView;
@@ -59,6 +61,7 @@ function Rail({
   }, [view.revision]);
   return (
     <div className="rail">
+      {evaluation}
       <Group
         orientation="vertical"
         onLayoutChanged={({ moves }) => {
@@ -137,7 +140,9 @@ function markings(
 ) {
   const lines =
     result && typeof result === "object" && "Complete" in result
-      ? result.Complete.lines.flatMap(({ moves }) => moves.slice(0, 1))
+      ? result.Complete.lines
+          .slice(0, 5)
+          .flatMap(({ moves }) => moves.slice(0, 1))
       : [];
   return {
     arrows: arrow ? [arrow] : lines,
@@ -156,9 +161,7 @@ function Position({
   arrow,
   overlay,
   chat,
-  computing,
 }: {
-  computing?: boolean;
   arrow?: string;
   overlay?: React.ReactNode;
   chat?: React.ReactNode;
@@ -187,7 +190,6 @@ function Position({
         onMove={move}
         {...markings(view, lesson, result, arrow)}
       />
-      {!lesson && <Evaluation result={result} computing={computing} />}
       {overlay}
       {promotion.length > 0 && (
         <div role="group" aria-label={text.promotion}>
@@ -373,7 +375,6 @@ function boardKeys(
 }
 
 function CurrentPosition({
-  computing,
   coachPanel,
   result,
   coach,
@@ -381,7 +382,6 @@ function CurrentPosition({
   disabled,
   act,
 }: Pick<Model, "coach" | "act" | "coachPanel"> & {
-  computing: boolean;
   view: WorkspaceView;
   disabled: boolean;
   result: EngineResult | null;
@@ -390,7 +390,6 @@ function CurrentPosition({
   return (
     <>
       <Position
-        computing={computing && !preview}
         chat={coachPanel}
         result={preview ? null : result}
         view={view}
@@ -507,7 +506,6 @@ export function Board({
               </div>
             )}
             <CurrentPosition
-              computing={evidence.computing}
               coachPanel={coachPanel}
               result={evidence.result}
               coach={coach}
@@ -524,6 +522,13 @@ export function Board({
       </div>
       <div hidden={!!coach.lesson}>
         <Rail
+          evaluation={
+            <Evaluation
+              fen={view.fen}
+              result={coach.active ? null : evidence.result}
+              computing={evidence.computing}
+            />
+          }
           view={view}
           guided={!!coach.lesson}
           disabled={disabled}

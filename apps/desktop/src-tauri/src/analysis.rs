@@ -88,6 +88,7 @@ pub enum EngineResult {
 pub struct EngineLine {
     score: EngineScore,
     moves: Vec<String>,
+    san: Vec<String>,
 }
 
 #[derive(Serialize, TS)]
@@ -116,16 +117,35 @@ impl From<Error> for EngineResult {
     }
 }
 
-impl From<engine::Run> for EngineResult {
-    fn from(run: engine::Run) -> Self {
-        Self::complete(run.evidence, Some(run.id.to_string()), run.cached)
+impl EngineLine {
+    fn replay(
+        root: &chess_core::PositionSnapshot,
+        line: engine::Variation,
+    ) -> Result<Self, EngineResult> {
+        let mut position = root.clone();
+        let mut san = Vec::with_capacity(line.moves.len());
+        for uci in &line.moves {
+            let (next, notation) = position.play_uci(uci).map_err(|_| EngineResult::Failed)?;
+            san.push(notation.san);
+            position = next;
+        }
+        Ok(Self {
+            score: line.score.into(),
+            moves: line.moves,
+            san,
+        })
     }
 }
 
 impl EngineResult {
-    fn complete(evidence: engine::Evidence, id: Option<String>, cached: bool) -> Self {
+    fn complete(
+        root: &chess_core::PositionSnapshot,
+        evidence: engine::Evidence,
+        id: Option<String>,
+        cached: bool,
+    ) -> Result<Self, Self> {
         let iteration = evidence.iteration;
-        Self::Complete {
+        Ok(Self::Complete {
             id,
             cached,
             name: evidence.engine.name,
@@ -135,12 +155,9 @@ impl EngineResult {
             lines: iteration
                 .lines
                 .into_iter()
-                .map(|line| EngineLine {
-                    moves: line.moves,
-                    score: line.score.into(),
-                })
-                .collect(),
-        }
+                .map(|line| EngineLine::replay(root, line))
+                .collect::<Result<_, _>>()?,
+        })
     }
 }
 
@@ -300,25 +317,31 @@ async fn analyze(
     if state.revision.to_string() != revision {
         return Err(EngineResult::Stale);
     }
-    let result = if let Some(view) = state.view {
-        job.line = view.replay().ok_or(EngineResult::Failed)?;
+    let saved = state.view.is_some();
+    job.line = if let Some(view) = state.view {
+        view.replay().ok_or(EngineResult::Failed)?
+    } else {
+        let view = state.temporary.ok_or(EngineResult::Stale)?;
+        crate::board::temporary_line(&view).ok_or(EngineResult::Failed)?
+    };
+    let root = job.line.current().clone();
+    let result = if saved {
         queue
             .submit(Priority::Interactive, job, token)
             .await
-            .map(EngineResult::from)
+            .map(|run| (run.evidence, Some(run.id.to_string()), run.cached))
     } else {
-        let view = state.temporary.ok_or(EngineResult::Stale)?;
-        job.line = crate::board::temporary_line(&view).ok_or(EngineResult::Failed)?;
         queue
             .evaluate_unsaved(job, token)
             .await
-            .map(|e| EngineResult::complete(e, None, false))
+            .map(|e| (e, None, false))
     };
     let current = db.workspace(None).await.map_err(|_| EngineResult::Failed)?;
     if current.revision != state.revision {
         return Err(EngineResult::Stale);
     }
-    Ok(result?)
+    let (evidence, id, cached) = result?;
+    EngineResult::complete(&root, evidence, id, cached)
 }
 
 #[cfg(target_os = "linux")]
@@ -370,6 +393,22 @@ mod tests {
     use crate::library::handle;
     use game_library::BoardAction;
     use serde_json::json;
+
+    #[test]
+    fn engine_line_preserves_uci_and_replays_san_from_the_selected_position() {
+        let (root, _) = chess_core::PositionSnapshot::default()
+            .play_uci("e2e4")
+            .unwrap();
+        let line = |reply: &str| engine::Variation {
+            score: Score::Centipawns(-20),
+            wdl: None,
+            moves: vec![reply.into(), "g1f3".into()],
+        };
+        let legal = EngineLine::replay(&root, line("c7c5")).ok().unwrap();
+        assert_eq!(legal.san, ["c5", "Nf3"]);
+        assert_eq!(legal.moves, ["c7c5", "g1f3"]);
+        assert!(EngineLine::replay(&root, line("e2e4")).is_err());
+    }
 
     #[tokio::test]
     async fn selection_on_the_default_board_checks_revision_without_granting_review() {

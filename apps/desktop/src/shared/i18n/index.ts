@@ -157,7 +157,7 @@ const en = {
   selectEngine: "Select Stockfish",
   configureEngine: "Configure Stockfish",
   limitHint:
-    "These limits apply to automatic evaluation, manual analysis and game review for this session.",
+    "Limits apply for this session. Automatic evaluation requests five lines. The configured line count applies to manual analysis and game review.",
   invalidLimits:
     "Enter whole numbers: threads 1–16, hash 1–512 MiB, lines 1–8, nodes 1–100,000,000.",
   engineSelected: "Program selected for this session",
@@ -286,6 +286,8 @@ const en = {
   analysis: "Analysis",
   evaluation: "Position evaluation",
   autoEvaluation: "Auto evaluation",
+  engineLines: "Engine lines, scores from White’s perspective",
+  engineSettings: "Stockfish settings",
   evaluating: "Evaluating…",
   noEvaluation: "No engine evaluation",
   splitRail: "Moves and comment split",
@@ -487,7 +489,7 @@ const ru: Partial<typeof en> = {
   selectEngine: "Выбрать Stockfish",
   configureEngine: "Настроить Stockfish",
   limitHint:
-    "Лимиты действуют до конца сеанса для автооценки, ручного анализа позиции и разбора партии.",
+    "Лимиты действуют до конца сеанса. Автооценка запрашивает пять вариантов. Выбранное число вариантов относится к ручному анализу и разбору партии.",
   invalidLimits:
     "Введите целые числа: потоки 1–16, хеш 1–512 МиБ, варианты 1–8, узлы 1–100 000 000.",
   engineSelected: "Программа выбрана для этого сеанса",
@@ -617,6 +619,8 @@ const ru: Partial<typeof en> = {
   analysis: "Анализ",
   evaluation: "Оценка позиции",
   autoEvaluation: "Автооценка",
+  engineLines: "Варианты движка, оценка за белых",
+  engineSettings: "Настройки Stockfish",
   evaluating: "Считаю оценку…",
   noEvaluation: "Нет оценки движка",
   splitRail: "Высота панелей ходов и комментария",

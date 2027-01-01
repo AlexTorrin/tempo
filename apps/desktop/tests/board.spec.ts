@@ -1,6 +1,104 @@
 import { expect, test } from "@playwright/test";
 import { installWorkspaceBridge } from "./fixtures/workspace";
 
+test("five engine continuations stay above history with White scores and a playable board", async ({
+  page,
+}) => {
+  await page.addInitScript(installWorkspaceBridge);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  await page.getByText("Открыть #1", { exact: true }).click();
+  await page.getByRole("button", { name: "1 · e4 · Из PGN" }).click();
+  await page.evaluate(() => {
+    const bridge = (
+      window as unknown as {
+        __TAURI_INTERNALS__: {
+          invoke: (
+            cmd: string,
+            args: {
+              input: {
+                action: { Select?: unknown; Analyze?: { multipv: number } };
+              };
+            },
+          ) => Promise<unknown>;
+        };
+      }
+    ).__TAURI_INTERNALS__;
+    const invoke = bridge.invoke;
+    bridge.invoke = (cmd, args) => {
+      if (cmd === "get_app_info")
+        return Promise.resolve({ version: "1", platform: "linux" });
+      if (cmd !== "stockfish") return invoke(cmd, args);
+      const { input } = args;
+      if (input.action.Select)
+        return Promise.resolve({ ...input, result: "Selected" });
+      const lines = [
+        [
+          "e7e5 g1f3 b8c6 f1b5 g8f6 e1g1 f6e4 d2d4",
+          "e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4",
+        ],
+        ["c7c6 d2d4 d7d5", "c6 d4 d5"],
+        ["c7c5 g1f3 d7d6", "c5 Nf3 d6"],
+        ["e7e6 d2d4 d7d5", "e6 d4 d5"],
+        ["d7d6 d2d4 g8f6", "d6 d4 Nf6"],
+      ]
+        .slice(0, input.action.Analyze?.multipv)
+        .map(([uci, san], i) => ({
+          moves: uci.split(" "),
+          san: san.split(" "),
+          score: { Cp: -20 - i * 10 },
+        }));
+      return Promise.resolve({
+        ...input,
+        result: {
+          Complete: {
+            id: "9",
+            white: false,
+            name: "Stockfish test",
+            depth: 16,
+            nodes: "20000",
+            cached: false,
+            lines,
+          },
+        },
+      });
+    };
+  });
+  const toggle = page.getByRole("switch", { name: "Автооценка" });
+  await toggle.click();
+  await page.getByText("Выбрать Stockfish").click();
+  await page.getByRole("button", { name: "Анализ", exact: true }).click();
+  const lines = page.locator(".engine-lines");
+  await expect(lines.locator("li")).toHaveCount(5);
+  await expect(page.getByLabel("Оценка позиции")).toHaveText("+0.2");
+  await expect(lines.locator("li").first()).toContainText("1... e5 2. ♘f3 ♘c6");
+  await expect(page.locator(".board-surface svg line")).toHaveCount(5);
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    const box = await lines.boundingBox();
+    expect(box!.y + box!.height).toBeLessThanOrEqual(
+      (await page.locator(".move-list").boundingBox())!.y,
+    );
+    expect(
+      await page
+        .locator("main")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    await page.screenshot({
+      path: test.info().outputPath(`lines-${width}.png`),
+      fullPage: true,
+    });
+  }
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await page.getByText("Stockfish и разбор партии").click();
+  await page.getByText("Анализировать позицию").click();
+  await expect(lines.locator("li")).toHaveCount(1);
+  await toggle.click();
+  await expect(lines.locator("li")).toHaveCount(5);
+});
+
 test("right mouse marks survive panel updates and clear independently from coach arrows", async ({
   page,
 }) => {
@@ -157,8 +255,8 @@ test("rail restores its split, stacks in order and keeps the opened position acr
   await expect(rail).toHaveCSS("width", "310px");
   const order = [
     surface,
-    page.locator(".evaluation"),
     coach,
+    rail.locator(".evaluation"),
     moves,
     page.locator(".move-comment"),
   ];

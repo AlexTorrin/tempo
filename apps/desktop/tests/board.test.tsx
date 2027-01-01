@@ -760,7 +760,18 @@ test("auto evaluation works with the review closed and disabling it cancels the 
     Complete: {
       id: "7",
       white: true,
-      lines: [{ score: { Cp: 22 }, moves: ["e2e4"] }],
+      depth: 18,
+      lines: [
+        {
+          score: { Cp: 22 },
+          moves: ["e2e4", "e7e5", "g1f3"],
+          san: ["e4", "e5", "Nf3"],
+        },
+        { score: { Cp: 20 }, moves: ["d2d4"], san: ["d4"] },
+        { score: { Cp: 16 }, moves: ["g1f3"], san: ["Nf3"] },
+        { score: { Cp: 10 }, moves: ["c2c4"], san: ["c4"] },
+        { score: { Cp: 0 }, moves: ["b1c3"], san: ["Nc3"] },
+      ],
     },
   };
   vi.mocked(invoke)
@@ -783,14 +794,19 @@ test("auto evaluation works with the review closed and disabling it cancels the 
   await user.click(screen.getByRole("button", { name: "Анализ" }));
   const toggle = screen.getByRole("switch", { name: "Автооценка" });
   await user.click(toggle);
-  await screen.findByText("Оценка за белых · 22 сП · #7");
+  await screen.findByText("1. e4 e5 2. ♘f3");
+  expect(screen.getByLabelText("Оценка позиции").textContent).toBe("+0.22");
+  const lines = screen.getByRole("list", { name: /Варианты движка/ });
+  expect(within(lines).getAllByRole("listitem")).toHaveLength(5);
+  within(lines).getByText("+0.2");
+  screen.getByText("Глубина 18");
   expect(
     screen.getByText("Stockfish и разбор партии").getAttribute("aria-expanded"),
   ).toBe("false");
   await user.click(screen.getByRole("button", { name: "1 · e4 · Из PGN" }));
   await screen.findByText("Считаю оценку…");
   expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
-    input: { revision: "2", action: { Analyze: { pass: null } } },
+    input: { revision: "2", action: { Analyze: { pass: null, multipv: 5 } } },
   });
   await user.click(toggle);
   expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
@@ -800,9 +816,7 @@ test("auto evaluation works with the review closed and disabling it cancels the 
     finish();
     await Promise.resolve();
   });
-  expect(screen.getByLabelText("Оценка позиции").textContent).toBe(
-    "Нет оценки движка",
-  );
+  expect(screen.getByLabelText("Оценка позиции").textContent).toBe("—");
 });
 
 test("board navigation cancels the exact search and ignores late replies", async () => {
@@ -862,8 +876,8 @@ test("engine retry keeps the budget and board, shows mate separately and clears 
           id: "42",
           cached: true,
           lines: [
-            { score: { Mate: -3 }, moves: ["e2e4"] },
-            { score: { Cp: 15 }, moves: ["c2c4"] },
+            { score: { Mate: -3 }, moves: ["e2e4"], san: ["e4"] },
+            { score: { Cp: 15 }, moves: ["c2c4"], san: ["c4"] },
           ],
         },
       }),
@@ -884,38 +898,34 @@ test("engine retry keeps the budget and board, shows mate separately and clears 
   expect(screen.queryByLabelText("Варианты")).toBeNull();
   await user.click(screen.getByText("Анализировать позицию"));
   await screen.findByText(/Анализ не удался/);
-  expect(screen.getByLabelText("Оценка позиции").textContent).toBe(
-    "Нет оценки движка",
-  );
+  expect(screen.getByLabelText("Оценка позиции").textContent).toBe("—");
   expect(screen.getByLabelText("Текущая FEN").textContent).toBe(rootView.fen);
   await user.click(screen.getByText("Повторить анализ"));
   expect(vi.mocked(invoke).mock.lastCall?.[1]).toMatchObject({
     input: { revision: "1", action: { Analyze: { nodes: 20000, multipv: 2 } } },
   });
-  await screen.findByText("Мат -3");
+  await within(
+    screen.getByRole("list", { name: /Варианты движка/ }),
+  ).findByText("#-3");
   await vi.waitFor(() =>
     expect(document.querySelectorAll(".board-surface svg line")).toHaveLength(
       2,
     ),
   );
-  screen.getByText("15 сП");
+  screen.getByText("+0.15");
   screen.getByText(/Из кэша/);
   await user.click(screen.getByRole("button", { name: "Партии" }));
-  expect(screen.getByLabelText("Оценка позиции").textContent).toBe(
-    "Оценка за белых · Мат -3 · #42",
-  );
+  expect(screen.getByLabelText("Оценка позиции").textContent).toBe("#-3");
   await openAnalysis(user);
   await user.click(screen.getByRole("button", { name: "1 · d4 · Из PGN" }));
   await screen.findByText(/Чёрные снизу/);
-  expect(screen.queryByText("Мат -3")).toBeNull();
+  expect(screen.queryByText("#-3")).toBeNull();
   await vi.waitFor(() =>
     expect(document.querySelectorAll(".board-surface svg line")).toHaveLength(
       0,
     ),
   );
-  expect(screen.getByLabelText("Оценка позиции").textContent).toBe(
-    "Нет оценки движка",
-  );
+  expect(screen.getByLabelText("Оценка позиции").textContent).toBe("—");
 });
 
 test("keyboard collection and export actions use the acknowledged source and retain drafts on failure", async () => {

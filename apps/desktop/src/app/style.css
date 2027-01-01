@@ -139,9 +139,11 @@ main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  --available: max(360px, 100dvh - 336px);
+  --available: max(360px, 100dvh - 296px);
 }
 .rail {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   height: max(520px, 100dvh - 50px);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -283,27 +285,67 @@ main {
   color: var(--accent-foreground);
 }
 .evaluation {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  width: 100%;
-  margin: 0 auto;
-  padding: 8px;
-  border-radius: 8px;
-  background: var(--card);
-  text-align: center;
+  min-width: 0;
+  border-bottom: 1px solid var(--border);
   font-variant-numeric: tabular-nums;
 }
-.evaluation button {
-  font-size: 13px;
-  padding: 0 4px;
-  color: var(--accent-foreground);
+.engine-bar {
+  display: grid;
+  grid-template-columns: auto 64px minmax(0, 1fr) auto;
   gap: 8px;
+  align-items: center;
+  padding: 0 8px;
+  height: 48px;
+  border-top: 3px solid transparent;
 }
-.evaluation [role="switch"] {
-  margin-left: auto;
+.evaluation[data-active="true"] .engine-bar {
+  border-top-color: var(--grade-best);
+}
+.engine-bar output {
+  text-align: center;
+  font-weight: 650;
+  font-size: 19px;
+}
+.engine-info {
+  display: grid;
+  font-size: 12px;
+  color: var(--muted);
+}
+.engine-info b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  color: var(--foreground);
+}
+.engine-bar button {
+  padding: 6px;
+  color: var(--accent-foreground);
+}
+.evaluation p {
+  padding: 4px 12px 8px;
+  margin: 0;
+}
+.engine-lines li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  font-size: 13px;
+  line-height: 26px;
+  background: var(--background);
+}
+.engine-lines b {
+  text-align: center;
+  background: var(--card);
+  font-weight: 600;
+}
+.engine-lines span {
+  padding-inline: 8px;
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.engine-lines span:focus-visible {
+  outline-offset: -2px;
 }
 .evaluation [role="switch"]::after {
   content: "";

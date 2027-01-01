@@ -86,9 +86,9 @@ test("default board mouse, UCI, save, selection and discarded reload at 360 px",
   });
   await expect(heading).toBeVisible();
   await expect(save).toBeDisabled();
-  await expect(page.getByLabel("Оценка позиции")).toHaveText(
-    "Нет оценки движка",
-  );
+  await expect(page.getByLabel("Оценка позиции")).toHaveText("—");
+  await expect(page.locator(".board-column .evaluation")).toHaveCount(0);
+  await expect(page.locator(".rail").getByRole("switch")).toBeVisible();
   const surface = page.locator("cg-board");
   const original = await surface.elementHandle();
   const box = await surface.boundingBox();

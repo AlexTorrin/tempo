@@ -1,4 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Settings } from "lucide-react";
+import { figurine } from "./Moves";
 import { text } from "../../shared/i18n";
 import { useStockfish } from "../../features/stockfish";
 import {
@@ -19,51 +21,118 @@ const notices = {
   Failed: text.engineFailed,
 };
 
-function scoreText(result: EngineResult | null) {
-  const run =
-    result && typeof result === "object" && "Complete" in result
-      ? result.Complete
-      : null;
+type Run = Extract<EngineResult, { Complete: unknown }>["Complete"];
+const lineCount = 5;
+
+function scoreText(score: Run["lines"][number]["score"], white: boolean) {
+  const sign = white ? 1 : -1;
+  if ("Mate" in score) return `#${sign * score.Mate}`;
+  const cp = sign * score.Cp;
+  return `${cp > 0 ? "+" : ""}${(cp / 100).toFixed(2).replace(/0$/, "")}`;
+}
+
+function notation(san: string[], white: boolean, move: number) {
+  return san
+    .map((token, index) => {
+      const ply = index + Number(!white);
+      if (ply % 2 === 0) return `${move + ply / 2}. ${token}`;
+      return index === 0 ? `${move}... ${token}` : token;
+    })
+    .join(" ");
+}
+
+function Lines({ run, move }: { run: Run; move: number }) {
+  return (
+    <ol className="engine-lines" aria-label={text.engineLines}>
+      {run.lines.slice(0, lineCount).map((line) => {
+        const moves = notation(line.san, run.white, move);
+        return (
+          <li key={line.moves[0]}>
+            <b>{scoreText(line.score, run.white)}</b>
+            <span tabIndex={0} title={moves} aria-label={moves}>
+              {figurine(moves)}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function EngineStatus({
+  run,
+  computing,
+}: {
+  run: Run | null;
+  computing?: boolean;
+}) {
   const score = run?.lines[0]?.score;
-  if (!run || !score) return text.noEvaluation;
-  const value =
-    "Mate" in score ? `${text.mate} ${score.Mate}` : `${score.Cp} ${text.cp}`;
-  return `${run.white ? text.whiteScore : text.blackScore} · ${value}${run.id ? ` · #${run.id}` : ""}`;
+  return (
+    <>
+      <output aria-label={text.evaluation} title={text.whiteScore}>
+        {run && score ? scoreText(score, run.white) : "—"}
+      </output>
+      <div className="engine-info">
+        <b>{run?.name || "Stockfish"}</b>
+        {computing ? (
+          <span role="status">{text.evaluating}</span>
+        ) : (
+          run && (
+            <span>
+              {text.depth} {run.depth}
+            </span>
+          )
+        )}
+      </div>
+    </>
+  );
 }
 
 export function Evaluation({
   result,
   computing,
+  fen,
 }: {
   result: EngineResult | null;
   computing?: boolean;
+  fen: string;
 }) {
   const engine = useStockfish();
   const { automatic, ready } = engine;
-  const message =
-    automatic && typeof result === "string"
-      ? notices[result]
-      : scoreText(result);
+  const run =
+    result && typeof result === "object" && "Complete" in result
+      ? result.Complete
+      : null;
+  const message = typeof result === "string" ? notices[result] : null;
   return (
-    <div className="evaluation">
-      {automatic && !ready ? (
+    <div className="evaluation" data-active={automatic}>
+      <div className="engine-bar">
+        <button
+          type="button"
+          role="switch"
+          aria-label={text.autoEvaluation}
+          title={text.autoEvaluation}
+          aria-checked={automatic}
+          onClick={() => {
+            engine.setAutomatic(!automatic);
+            if (!automatic && !ready) engine.openSettings();
+          }}
+        />
+        <EngineStatus run={run} computing={computing} />
+        <button
+          type="button"
+          onClick={engine.openSettings}
+          aria-label={text.engineSettings}
+          title={text.engineSettings}
+        >
+          <Settings aria-hidden />
+        </button>
+      </div>
+      {automatic && !ready && (
         <button onClick={engine.openSettings}>{text.configureEngine}</button>
-      ) : (
-        <output aria-label={text.evaluation}>
-          {computing ? text.evaluating : message}
-        </output>
       )}
-      <button
-        type="button"
-        role="switch"
-        aria-checked={automatic}
-        onClick={() => {
-          engine.setAutomatic(!automatic);
-          if (!automatic && !ready) engine.openSettings();
-        }}
-      >
-        {text.autoEvaluation}
-      </button>
+      {automatic && message && ready && <p role="status">{message}</p>}
+      {run && <Lines run={run} move={Number(fen.split(" ")[5])} />}
     </div>
   );
 }
@@ -81,21 +150,8 @@ function Evidence({ result }: { result: EngineResult }) {
         {run.name} {run.id && `· #${run.id}`} {run.cached && text.cached}
       </p>
       <p>
-        {run.white ? text.whiteScore : text.blackScore} · {text.depth}:{" "}
-        {run.depth} · {text.nodes}: {run.nodes}
+        {text.nodes}: {run.nodes}
       </p>
-      <ol>
-        {run.lines.map(({ moves, score }) => (
-          <li key={moves[0]}>
-            <b>
-              {"Mate" in score
-                ? `${text.mate} ${score.Mate}`
-                : `${score.Cp} ${text.cp}`}
-            </b>{" "}
-            · {moves.join(" ")}
-          </li>
-        ))}
-      </ol>
     </div>
   );
 }
@@ -183,8 +239,9 @@ function Panel({
   useAutomatic(
     automaticAllowed,
     () => {
-      if (!running.current && (!result || typeof result === "string"))
-        run(null, true);
+      const completedAuto =
+        autoRequest.current && result && typeof result === "object";
+      if (!running.current && !completedAuto) run(null, true);
     },
     () => {
       if (!autoRequest.current || running.current !== autoRequest.current)
@@ -200,7 +257,12 @@ function Panel({
     if (ready)
       void submit(
         {
-          Analyze: { pass, selection: engine.selection, ...engine.budget },
+          Analyze: {
+            pass,
+            selection: engine.selection,
+            ...engine.budget,
+            multipv: auto ? lineCount : engine.budget.multipv,
+          },
         },
         auto,
       );

@@ -251,7 +251,11 @@ export function installWorkspaceBridge() {
             },
           ],
           next: null,
-          board: { notice, view: view() },
+          board: {
+            revision: String(state?.revision ?? 0),
+            notice,
+            view: view(),
+          },
         });
       },
     },
